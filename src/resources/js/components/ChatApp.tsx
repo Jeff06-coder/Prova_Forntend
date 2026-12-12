@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react"
-import type { ChangeEvent, FormEvent, KeyboardEvent, MouseEvent } from "react"
+import type { FormEvent, MouseEvent } from "react"
 import { io } from "socket.io-client"
 import type { Socket } from "socket.io-client"
 import type { ChatFeedItem, ChatJoin, ChatMessage, OnlineUser } from "../types/chat"
-import { LoadButton } from "./LoadButton"
 
 // Os botões de reação: clicar manda o emoji como mensagem
 const EMOJIS = [
@@ -13,11 +12,6 @@ const EMOJIS = [
     { emoji: "💧", label: "água" },
     { emoji: "🎉", label: "festa" },
 ]
-
-// O assistente é um "usuário" do chat: quem escreve @ia pergunta e a resposta volta como mensagem dele
-const BOT_NAME = "🤖 ia"
-const ASSISTANT_MENTION = "@ia "
-const BOT_TIMEOUT_MS = 40000
 
 function formatTime(sentAt: number): string {
     return new Date(sentAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
@@ -33,8 +27,6 @@ export function ChatApp() {
     const [text, setText] = useState("")
     const [isConnected, setIsConnected] = useState(false)
     const [online, setOnline] = useState<OnlineUser[]>([])
-    const [isBotThinking, setIsBotThinking] = useState(false)
-    const [isMentionDismissed, setIsMentionDismissed] = useState(false)
 
     // Referências: o socket vive no heap (não renderiza) e o fim da lista é um elemento do HTML
     const socketRef = useRef<Socket | null>(null)
@@ -55,14 +47,7 @@ export function ChatApp() {
             socket.emit("chat:join", { name })
         }
         const aoDesconectar = () => setIsConnected(false)
-        const aoReceber = (message: ChatMessage) => {
-            setFeed(current => [...current, { kind: "message", message }])
-
-            // A resposta do bot chegou: some o "pensando"
-            if (message.name === BOT_NAME) {
-                setIsBotThinking(false)
-            }
-        }
+        const aoReceber = (message: ChatMessage) => setFeed(current => [...current, { kind: "message", message }])
         const aoEntrarAlguem = (join: ChatJoin) => setFeed(current => [...current, { kind: "join", join }])
         const aoReceberOnline = (users: OnlineUser[]) => setOnline(users)
 
@@ -90,18 +75,7 @@ export function ChatApp() {
         const list = listRef.current
         if (!list) return
         list.scrollTo({ top: list.scrollHeight, behavior: "smooth" })
-    }, [feed, isBotThinking])
-
-    // Efeito 3: se o bot não responder em 40 s (worker fora do ar), para de esperar
-    useEffect(() => {
-        if (!isBotThinking) {
-            return
-        }
-
-        const timer = setTimeout(() => setIsBotThinking(false), BOT_TIMEOUT_MS)
-
-        return () => clearTimeout(timer)
-    }, [isBotThinking])
+    }, [feed])
 
     // Entrar: guarda o nome e liga o efeito do túnel
     function aoEntrar(event: FormEvent<HTMLFormElement>) {
@@ -127,47 +101,8 @@ export function ChatApp() {
             return
         }
 
-        // A pergunta vai para a sala como qualquer mensagem; o servidor vê o @ia e chama o assistente
-        if (trimmed.toLowerCase().startsWith(ASSISTANT_MENTION)) {
-            setIsBotThinking(true)
-        }
-
         socketRef.current?.emit("chat:message", { name, text: trimmed })
         setText("")
-    }
-
-    // Digitar: qualquer letra nova reabre o menu de @
-    function aoDigitar(event: ChangeEvent<HTMLInputElement>) {
-        setText(event.target.value)
-        setIsMentionDismissed(false)
-    }
-
-    // Escolher o @ia no menu: troca o "@" (ou "@i") digitado por "@ia " e segue escrevendo
-    function aoEscolherMencao() {
-        setText(current => current.replace(/@\w*$/, ASSISTANT_MENTION))
-    }
-
-    // Enter no campo com o menu aberto escolhe o @ia em vez de enviar; Esc fecha o menu
-    function aoTeclar(event: KeyboardEvent<HTMLInputElement>) {
-        if (!isMentionOpen) {
-            return
-        }
-
-        if (event.key === "Enter" || event.key === "Tab") {
-            event.preventDefault()
-            aoEscolherMencao()
-            return
-        }
-
-        if (event.key === "Escape") {
-            setIsMentionDismissed(true)
-        }
-    }
-
-    // Clique no item do menu: o mousedown não tira o foco do campo
-    function aoClicarMencao(event: MouseEvent<HTMLButtonElement>) {
-        event.preventDefault()
-        aoEscolherMencao()
     }
 
     // Clique no emoji: o handler lê qual foi (data-emoji) e emite pelo túnel, igual ao envio do texto
@@ -201,10 +136,6 @@ export function ChatApp() {
         )
     }
 
-    // Menu de menção: aparece enquanto o texto termina em "@" (ou "@i", "@ia" sem espaço) e o aluno não fechou
-    const mentionFragment = text.match(/(?:^|\s)@(\w*)$/)?.[1]
-    const isMentionOpen = mentionFragment !== undefined && "ia".startsWith(mentionFragment.toLowerCase()) && !isMentionDismissed
-
     const statusClass = isConnected ? "text-bg-success" : "text-bg-secondary"
     const statusLabel = isConnected ? "conectado" : "conectando..."
 
@@ -235,9 +166,8 @@ export function ChatApp() {
 
                     const message = item.message
                     const isMine = message.name === name
-                    const isBot = message.name === BOT_NAME
                     const align = isMine ? "align-items-end" : "align-items-start"
-                    const bubble = isMine ? "bg-primary text-white" : isBot ? "bg-success-subtle text-success-emphasis" : "bg-light"
+                    const bubble = isMine ? "bg-primary text-white" : "bg-light"
                     const isEmoji = EMOJIS.some(emojiItem => emojiItem.emoji === message.text)
                     const size = isEmoji ? "fs-1" : ""
 
@@ -248,9 +178,6 @@ export function ChatApp() {
                         </div>
                     )
                 })}
-
-
-                {isBotThinking && <p className="text-muted small mb-0">{BOT_NAME} está consultando as Tools do servidor MCP...</p>}
             </div>
 
             <div className="card-footer d-flex gap-2 pb-0 border-top-0">
@@ -270,21 +197,12 @@ export function ChatApp() {
                 ))}
             </div>
 
-            <form className="card-footer d-flex gap-2 position-relative" onSubmit={aoEnviar}>
-                {isMentionOpen && (
-                    <div className="list-group position-absolute bottom-100 start-0 ms-3 mb-1 shadow-sm">
-                        <button type="button" className="list-group-item list-group-item-action" onMouseDown={aoClicarMencao}>
-                            <strong>@ia</strong> <small className="text-muted">pergunte sobre tarefas, usuários e mensagens · Enter</small>
-                        </button>
-                    </div>
-                )}
-
+            <form className="card-footer d-flex gap-2" onSubmit={aoEnviar}>
                 <input
                     className="form-control"
                     value={text}
-                    onChange={aoDigitar}
-                    onKeyDown={aoTeclar}
-                    placeholder="Digite uma mensagem... ou @ para chamar a IA"
+                    onChange={event => setText(event.target.value)}
+                    placeholder="Digite uma mensagem..."
                     maxLength={500}
                     autoFocus
                 />
@@ -310,8 +228,6 @@ export function ChatApp() {
                 })}
             </ul>
         </div>
-
-        <LoadButton />
         </>
     )
 }

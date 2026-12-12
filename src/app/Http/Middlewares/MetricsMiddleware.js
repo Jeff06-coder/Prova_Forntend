@@ -2,7 +2,7 @@ import { httpDuration } from '../../../utils/metrics.js'
 
 /**
  * Mede a duração de cada requisição e guarda no histograma (method, route, status).
- * O label route é o padrão da rota (/api/relatorio), nunca a URL com ids: cada valor novo de label
+ * O label route é o padrão da rota (/users/:id), nunca a URL com ids: cada valor novo de label
  * vira uma série nova no Prometheus.
  */
 export default function MetricsMiddleware(request, response, next) {

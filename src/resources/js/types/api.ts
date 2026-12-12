@@ -18,13 +18,6 @@ export interface User {
   is_active: boolean;
 }
 
-export interface Task {
-  id: number;
-  name: string;
-  is_done: boolean;
-  id_user: number;
-}
-
 /**
  * Filtros aceitos pela busca de usuários (POST /users/search).
  * Texto = "contém", sem diferenciar maiúscula. Todos opcionais.
@@ -43,9 +36,9 @@ export interface UserSearchFilters {
 
 /**
  * Formato padrão de listagem paginada usado pelo backend
- * (users, tasks, etc). T é o tipo do item da lista.
+ * (users, etc). T é o tipo do item da lista.
  *
- * Ex: PaginatedResponse<Task> → { data: Task[], page, limit, total }
+ * Ex: PaginatedResponse<User> → { data: User[], page, limit, total }
  */
 export interface PaginatedResponse<T> {
   data: T[];

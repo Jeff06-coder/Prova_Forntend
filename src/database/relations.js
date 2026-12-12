@@ -1,16 +1,7 @@
-import UserModel from '../app/Models/UserModel.js'
-import TaskModel from '../app/Models/TaskModel.js'
-
+/**
+ * Associações entre os Models do Sequelize.
+ * Vazia por enquanto: as relações da Faculdade
+ * (User 1×N Address, User N×N Course) entram no Passo 3.
+ */
 export default function initRelations() {
-    // Uma tarefa pertence a um usuário
-    TaskModel.belongsTo(UserModel, {
-        foreignKey: 'id_user',
-        as: 'user'
-    })
-
-    // Um usuário tem muitas tarefas
-    UserModel.hasMany(TaskModel, {
-        foreignKey: 'id_user',
-        as: 'tasks'
-    })
 }

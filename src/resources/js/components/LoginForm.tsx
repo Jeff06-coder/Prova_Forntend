@@ -19,7 +19,7 @@ export function LoginForm() {
             await loginApi(email, password)
 
             // Sessão criada: a próxima página (View) já passa pelo middleware com o cookie
-            window.location.href = "/tasks"
+            window.location.href = "/usuarios"
             return
         } catch (error) {
             setError(getErrorMessage(error, "Erro ao fazer login"))

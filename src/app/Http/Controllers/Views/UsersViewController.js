@@ -4,7 +4,7 @@ const LIMIT = 10;
 
 /**
  * Tela de usuarios como View: o HTML vem de resources/views/users.ejs e o React
- * monta a lista de usuarios (e as tasks de cada um) dentro do #root.
+ * monta a lista de usuarios dentro do #root.
  * O usuario logado vem do token ja verificado (request.user); a primeira
  * pagina de usuarios e lida aqui, sem a senha.
  *

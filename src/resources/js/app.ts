@@ -8,4 +8,3 @@ export { axios };
 // Redirecionado para /login
 // As funcionalidades foram migradas para:
 // - /login → Login de usuários (View EJS, resources/views/login.ejs)
-// - /tasks.html → Listing de tarefas do usuário

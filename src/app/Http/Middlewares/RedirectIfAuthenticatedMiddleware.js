@@ -5,7 +5,7 @@ import jwt from "jsonwebtoken";
  *
  * Se o usuário JÁ tem sessão válida (cookie auth_token com JWT de assinatura e
  * validade verificadas), não faz sentido mostrar o login: redireciona para a View
- * de tasks ANTES de o HTML ser montado. Sem cookie, ou com token inválido/expirado,
+ * de usuários (/usuarios) ANTES de o HTML ser montado. Sem cookie, ou com token inválido/expirado,
  * segue para o controller.
  *
  * Antes isso era feito no navegador (checkAuthentication no login.ts),
@@ -25,5 +25,5 @@ export default function RedirectIfAuthenticatedMiddleware(request, response, nex
         return next();
     }
 
-    return response.redirect("/tasks");
+    return response.redirect("/usuarios");
 }

@@ -2,7 +2,6 @@ import { useState } from "react"
 import type { PaginatedResponse, User } from "../types/api"
 import { userListApi } from "../api/userListApi"
 import { Page } from "./Page"
-import { UserTasks } from "./UserTasks"
 
 type UsersAppProps = {
     userName: string
@@ -15,7 +14,7 @@ export function UsersApp({ userName, initialUsers }: UsersAppProps) {
 
     const lastPage = Math.max(1, Math.ceil(list.total / list.limit))
 
-    // Clicar num usuário: só guarda quem foi escolhido. A busca das tasks é do UserTasks (useAxios)
+    // Clicar num usuário: só guarda quem foi escolhido
     function handleSelect(user: User) {
         setSelected(user)
     }
@@ -63,10 +62,16 @@ export function UsersApp({ userName, initialUsers }: UsersAppProps) {
                     </section>
 
                     <section className="col-lg-6">
-                        {selected === null && <p className="text-muted">Escolha um usuário para ver as tasks dele.</p>}
+                        {selected === null && <p className="text-muted">Escolha um usuário para ver os detalhes.</p>}
 
-                        {/* key = identidade: outro usuário desmonta o UserTasks e cria um novo, com estado do zero */}
-                        {selected !== null && <UserTasks key={selected.id} user={selected} />}
+                        {selected !== null && (
+                            <div className="card">
+                                <div className="card-body">
+                                    <h3 className="h6">{selected.name}</h3>
+                                    <p className="mb-0 small">{selected.email}</p>
+                                </div>
+                            </div>
+                        )}
                     </section>
                 </div>
             </Page>

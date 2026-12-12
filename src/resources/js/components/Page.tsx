@@ -3,7 +3,7 @@ import { Header } from "./Header"
 
 type PageProps = {
     userName: string
-    active: "tasks" | "users"
+    active: "users"
     children: ReactNode
 }
 

@@ -3,8 +3,8 @@ import react from '@vitejs/plugin-react'
 import path from 'node:path'
 import fs from 'node:fs'
 
-// 404.html, example.json e img/ ficam soltos na raiz de resources/ (junto com
-// os .html de entrada), não numa pasta public/ — então o mecanismo padrão de
+// 404.html e img/ ficam soltos na raiz de resources/,
+// não numa pasta public/ — então o mecanismo padrão de
 // "publicDir" do Vite não os copia sozinho. Esse plugin copia esses caminhos
 // específicos pra dentro do outDir a cada build (inclusive em --watch).
 function copyStaticAssets(root, outDir, items) {
@@ -32,7 +32,7 @@ export default defineConfig({
     root: 'resources',
     plugins: [
         react(),
-        copyStaticAssets('resources', '../public', ['404.html', 'example.json', 'img'])
+        copyStaticAssets('resources', '../public', ['404.html', 'img'])
     ],
     resolve: {
         alias: {
@@ -45,17 +45,11 @@ export default defineConfig({
         manifest: true,
         rollupOptions: {
             input: [
-                "./resources/index.html",
-                "./resources/tasks.html",
                 // Entradas avulsas, usadas pelas Views (EJS) via helper vite()
                 "./resources/css/app.css",
                 "./resources/js/app.ts",
                 "./resources/js/pages/login.tsx",
-                "./resources/js/pages/tasks.tsx",
                 "./resources/js/pages/users.tsx",
-                "./resources/js/pages/counter.tsx",
-                "./resources/js/pages/refs.tsx",
-                "./resources/js/pages/hooks.tsx",
                 "./resources/js/pages/chat.tsx"
             ],
             output: {
