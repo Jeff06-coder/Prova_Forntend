@@ -31,7 +31,7 @@ import RedirectIfGuestMiddleware from '../app/Http/Middlewares/RedirectIfGuestMi
 import MetricsController from '../app/Http/Controllers/MetricsController.js';
 import Return404Controller from '../app/Http/Controllers/Return404Controller.js';
 import LoginController from '../app/Http/Controllers/Auth/LoginController.js';
-import CreateUserController from '../app/Http/Controllers/UserApi/CreateUserController.js';
+import CreateUserController from '../app/Http/Controllers/User/CreateUserController.js';
 import LoginViewController from '../app/Http/Controllers/Views/LoginViewController.js';
 import ChatViewController from '../app/Http/Controllers/Views/ChatViewController.js';
 import LogoutViewController from '../app/Http/Controllers/Views/LogoutViewController.js';
@@ -39,6 +39,8 @@ import UsersViewController from '../app/Http/Controllers/Views/UsersViewControll
 
 import authRouter from './apis/authRouter.js';
 import userRouter from './apis/userRouter.js';
+import meRouter from './apis/meRouter.js';
+import courseRouter from './apis/courseRouter.js';
 
 const router = Router();
 
@@ -99,6 +101,8 @@ router.use(AuthMiddleware);
 
 router.use(authRouter);
 router.use('/users', userRouter);
+router.use('/me', meRouter);
+router.use('/courses', courseRouter);
 
 /** ======================== 8. 404 e erros ======================== */
 

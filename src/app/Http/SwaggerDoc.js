@@ -2,54 +2,55 @@ import fs from 'fs';
 import path from 'path';
 
 /**
- * Controlador que carrega e mescla os arquivos Swagger JSON em ./docs.
- * Cada arquivo JSON é agrupado como um resource separado no Swagger UI.
+ * Carrega e mescla os arquivos Swagger JSON em ./docs (um por recurso: 01_Auth, 02_User...).
+ * Cada arquivo vira uma tag no Swagger UI; paths e components (schemas e securitySchemes) são unidos.
+ *
+ * servers: /api, porque o navegador fala com o Nginx (que remove o prefixo antes do Node).
+ * security global: cookieAuth (cookie auth_token). As rotas públicas (POST /login e POST /users)
+ * declaram "security": [] no próprio arquivo.
  */
-export default function DocSwaggerController() {
+export default function SwaggerDoc() {
     const docsDir = path.resolve(process.cwd(), 'docs');
 
     const files = fs
         .readdirSync(docsDir)
-        .filter((fileName) => fileName.endsWith('.json'));
+        .filter((fileName) => fileName.endsWith('.json'))
+        .sort();
 
     const combined = {
         openapi: '3.0.0',
         info: {
-            title: 'API Documentation',
+            title: 'API da Faculdade',
             version: '1.0.0',
-            description: 'Documentação unificada'
+            description: 'Autenticação pelo cookie auth_token (faça POST /login antes). Rotas /me usam sempre o usuário do cookie.'
         },
+        servers: [{ url: '/api' }],
+        security: [{ cookieAuth: [] }],
         tags: [],
         paths: {},
         components: {
-            schemas: {}
+            schemas: {},
+            securitySchemes: {}
         }
     };
 
     for (const fileName of files) {
-        const filePath = path.join(docsDir, fileName);
-        const content = fs.readFileSync(filePath, 'utf8');
-        const json = JSON.parse(content);
-
-        const resourceName = path.basename(fileName, '.json');
+        const json = JSON.parse(fs.readFileSync(path.join(docsDir, fileName), 'utf8'));
+        const resourceName = path.basename(fileName, '.json').replace(/^\d+_/, '');
 
         combined.tags.push({
             name: resourceName,
             description: `Rotas do recurso ${resourceName}`
         });
 
-        if (json.paths) {
-            for (const [route, methods] of Object.entries(json.paths)) {
-                if (!combined.paths[route]) {
-                    combined.paths[route] = {};
-                }
+        Object.assign(combined.components.schemas, json.components?.schemas ?? {});
+        Object.assign(combined.components.securitySchemes, json.components?.securitySchemes ?? {});
 
-                for (const [method, config] of Object.entries(methods)) {
-                    combined.paths[route][method] = {
-                        ...config,
-                        tags: [resourceName]
-                    };
-                }
+        for (const [route, methods] of Object.entries(json.paths ?? {})) {
+            combined.paths[route] = combined.paths[route] ?? {};
+
+            for (const [method, config] of Object.entries(methods)) {
+                combined.paths[route][method] = { ...config, tags: [resourceName] };
             }
         }
     }

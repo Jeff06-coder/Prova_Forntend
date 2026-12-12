@@ -3,7 +3,7 @@ import axios, { AxiosError } from "axios";
 /**
  * Cliente HTTP da API. Tudo vai para /api/... (o Nginx remove o prefixo e repassa ao Node).
  * Autenticação só pelo cookie auth_token, gravado pelo servidor (SameSite=Strict):
- * nenhum cabeçalho Authorization, nada em localStorage/sessionStorage.
+ * nenhum cabeçalho de autenticação, nada em localStorage/sessionStorage.
  */
 const apiClient = axios.create({
   baseURL: "/api",

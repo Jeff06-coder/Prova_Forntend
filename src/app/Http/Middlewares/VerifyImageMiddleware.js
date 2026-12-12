@@ -1,66 +1,34 @@
-import path from 'path';
-import UserModel from "../../Models/UserModel.js";
+import path from 'node:path'
 
 /**
- * Middleware para validar arquivo de imagem antes do upload.
- * 
- * Verificações realizadas:
- * - Arquivo foi enviado
- * - Apenas um arquivo foi enviado
- * - Extensão é válida (jpg, jpeg, png, gif, webp)
- * - Usuário existe no banco de dados
- * 
- * Se todas as validações passarem, passa o controle para o próximo middleware/controlador.
- * Caso contrário, retorna erro apropriado.
+ * Valida o arquivo do upload da foto (campo "image") antes do Controller.
+ * Roda depois do parser multipart (express-fileupload) e só olha o arquivo:
+ * o dono da foto é sempre o usuário do token (request.userId).
  */
-export default async function VerifyImageMiddleware(request, response, next) {
-    try {
-        // Valida se arquivo foi enviado
-        if (!request.files || !request.files.image) {
-            return response.status(400).json({
-                error: "No image file provided"
-            });
-        }
+const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.webp']
 
-        const image = request.files.image;
+export default function VerifyImageMiddleware(request, response, next) {
+    const image = request.files?.image
 
-        // Valida se é um arquivo válido (não é array)
-        if (Array.isArray(image)) {
-            return response.status(400).json({
-                error: "Only one image file is allowed"
-            });
-        }
-
-        // Valida extensão do arquivo (apenas imagens)
-        const allowedExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp'];
-        const fileExtension = path.extname(image.name).toLowerCase();
-
-        if (!allowedExtensions.includes(fileExtension)) {
-            return response.status(400).json({
-                error: `Invalid file extension. Allowed: ${allowedExtensions.join(', ')}`
-            });
-        }
-
-        // Verifica se o usuário existe
-        const { id } = request.params;
-        const user = await UserModel.findByPk(id);
-
-        if (!user) {
-            return response.status(404).json({
-                error: "User not found"
-            });
-        }
-
-        // Armazena o usuário no request para uso no controlador
-        request.targetUser = user;
-
-        // Passa o controle para o próximo middleware/controlador
-        next();
-    } catch (error) {
-        console.error(error);
-
-        return response.status(500).json({
-            error: "Internal server error"
-        });
+    if (!image) {
+        return response.status(400).json({ error: 'Envie uma imagem no campo "image" (multipart/form-data)' })
     }
+
+    if (Array.isArray(image)) {
+        return response.status(400).json({ error: 'Envie apenas uma imagem' })
+    }
+
+    const extension = path.extname(String(image.name)).toLowerCase()
+
+    if (!ALLOWED_EXTENSIONS.includes(extension)) {
+        return response.status(400).json({ error: `Extensão inválida. Permitidas: ${ALLOWED_EXTENSIONS.join(', ')}` })
+    }
+
+    const hasMimetype = typeof image.mimetype === 'string' && image.mimetype !== ''
+
+    if (hasMimetype && !image.mimetype.startsWith('image/')) {
+        return response.status(400).json({ error: 'O arquivo enviado não é uma imagem' })
+    }
+
+    return next()
 }

@@ -1,42 +1,203 @@
 {
     "openapi": "3.0.0",
     "info": {
-        "title": "User API",
-        "version": "1.0.0",
-        "description": "API de usuários - operações CRUD e vinculação de cursos"
+        "title": "User",
+        "version": "1.0.0"
+    },
+    "components": {
+        "schemas": {
+            "Error": {
+                "type": "object",
+                "properties": {
+                    "error": {
+                        "type": "string"
+                    },
+                    "details": {}
+                },
+                "required": [
+                    "error"
+                ]
+            },
+            "User": {
+                "type": "object",
+                "description": "Nunca contém password",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email"
+                    },
+                    "picture": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Nome do arquivo em storage/users; a foto sai por GET /me/picture"
+                    },
+                    "job_title": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "bio": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "city": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "state": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "SP"
+                    },
+                    "birth_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "is_active": {
+                        "type": "boolean"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "Paginated": {
+                "type": "object",
+                "properties": {
+                    "page": {
+                        "type": "integer"
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    },
+                    "next": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Próxima página ou null"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {}
+                    }
+                }
+            },
+            "PaginatedUsers": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/Paginated"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "data": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/User"
+                                }
+                            }
+                        }
+                    }
+                ]
+            },
+            "UserInput": {
+                "type": "object",
+                "description": "Lista branca: outros campos (id, picture, is_active...) são ignorados",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email"
+                    },
+                    "password": {
+                        "type": "string",
+                        "minLength": 6
+                    },
+                    "job_title": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "bio": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "city": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "state": {
+                        "type": "string",
+                        "nullable": true,
+                        "minLength": 2,
+                        "maxLength": 2
+                    },
+                    "birth_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    }
+                }
+            }
+        }
     },
     "paths": {
         "/users": {
             "get": {
-                "summary": "Listar usuários",
-                "description": "Retorna uma lista paginada de usuários",
+                "summary": "Lista usuários (paginado, id ASC)",
                 "parameters": [
                     {
                         "name": "page",
                         "in": "query",
                         "schema": {
                             "type": "integer",
+                            "minimum": 1,
                             "default": 1
-                        },
-                        "description": "Página desejada"
+                        }
                     },
                     {
                         "name": "limit",
                         "in": "query",
                         "schema": {
                             "type": "integer",
+                            "minimum": 1,
+                            "maximum": 50,
                             "default": 10
                         },
-                        "description": "Quantidade máxima de itens por página"
+                        "description": "Fora de 1..50 cai no padrão (10)"
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Lista de usuários",
+                        "description": "Página",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/UserListResponse"
+                                    "$ref": "#/components/schemas/PaginatedUsers"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Sem cookie, token inválido ou expirado (\"Token ausente\" | \"Token inválido\" | \"Token expirado\")",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
                                 }
                             }
                         }
@@ -44,61 +205,24 @@
                 }
             },
             "post": {
-                "summary": "Criar usuário",
-                "description": "Cria um novo usuário com email, nome e senha",
+                "summary": "Cadastro (público)",
+                "security": [],
                 "requestBody": {
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "name": {
-                                        "type": "string"
+                                "allOf": [
+                                    {
+                                        "$ref": "#/components/schemas/UserInput"
                                     },
-                                    "email": {
-                                        "type": "string"
-                                    },
-                                    "password": {
-                                        "type": "string"
-                                    },
-                                    "job_title": {
-                                        "type": "string",
-                                        "nullable": true,
-                                        "example": "Dev Frontend"
-                                    },
-                                    "bio": {
-                                        "type": "string",
-                                        "nullable": true,
-                                        "example": "Dev Frontend em Atibaia. Trabalha com React e TypeScript."
-                                    },
-                                    "city": {
-                                        "type": "string",
-                                        "nullable": true,
-                                        "example": "Atibaia"
-                                    },
-                                    "state": {
-                                        "type": "string",
-                                        "nullable": true,
-                                        "minLength": 2,
-                                        "maxLength": 2,
-                                        "example": "SP"
-                                    },
-                                    "birth_date": {
-                                        "type": "string",
-                                        "format": "date",
-                                        "nullable": true,
-                                        "example": "1998-04-12"
-                                    },
-                                    "is_active": {
-                                        "type": "boolean",
-                                        "example": true
+                                    {
+                                        "required": [
+                                            "name",
+                                            "email",
+                                            "password"
+                                        ]
                                     }
-                                },
-                                "required": [
-                                    "name",
-                                    "email",
-                                    "password"
                                 ]
                             }
                         }
@@ -106,189 +230,34 @@
                 },
                 "responses": {
                     "201": {
-                        "description": "Usuário criado",
+                        "description": "Usuário criado (sem password)",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/User"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/users/{id}": {
-            "get": {
-                "summary": "Obter usuário",
-                "parameters": [
-                    {
-                        "name": "id",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "integer"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Usuário encontrado",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/User"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Usuário não encontrado"
-                    }
-                }
-            },
-            "put": {
-                "summary": "Atualizar usuário",
-                "parameters": [
-                    {
-                        "name": "id",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "integer"
-                        }
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "name": {
-                                        "type": "string"
-                                    },
-                                    "email": {
-                                        "type": "string"
-                                    },
-                                    "password": {
-                                        "type": "string"
-                                    },
-                                    "job_title": {
-                                        "type": "string",
-                                        "nullable": true,
-                                        "example": "Dev Frontend"
-                                    },
-                                    "bio": {
-                                        "type": "string",
-                                        "nullable": true,
-                                        "example": "Dev Frontend em Atibaia. Trabalha com React e TypeScript."
-                                    },
-                                    "city": {
-                                        "type": "string",
-                                        "nullable": true,
-                                        "example": "Atibaia"
-                                    },
-                                    "state": {
-                                        "type": "string",
-                                        "nullable": true,
-                                        "minLength": 2,
-                                        "maxLength": 2,
-                                        "example": "SP"
-                                    },
-                                    "birth_date": {
-                                        "type": "string",
-                                        "format": "date",
-                                        "nullable": true,
-                                        "example": "1998-04-12"
-                                    },
-                                    "is_active": {
-                                        "type": "boolean",
-                                        "example": true
-                                    }
-                                },
-                                "required": [
-                                    "name",
-                                    "email"
-                                ]
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Usuário atualizado",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/User"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Usuário não encontrado"
-                    }
-                }
-            },
-            "delete": {
-                "summary": "Deletar usuário",
-                "parameters": [
-                    {
-                        "name": "id",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "integer"
-                        }
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "Usuário deletado"
-                    },
-                    "404": {
-                        "description": "Usuário não encontrado"
-                    }
-                }
-            }
-        },
-        "/users/image/{id}": {
-            "post": {
-                "summary": "Upload de imagem de usuário",
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "multipart/form-data": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "image": {
-                                        "type": "string",
-                                        "format": "binary"
-                                    }
-                                },
-                                "required": [
-                                    "image"
-                                ]
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Imagem enviada com sucesso",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object"
                                 }
                             }
                         }
                     },
                     "400": {
-                        "description": "Erro de validação de arquivo"
+                        "description": "Dados inválidos",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "E-mail já cadastrado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -554,86 +523,6 @@
                                     "error": "Internal server error"
                                 }
                             }
-                        }
-                    }
-                }
-            }
-        }
-    },
-    "components": {
-        "schemas": {
-            "User": {
-                "type": "object",
-                "properties": {
-                    "id": {
-                        "type": "integer"
-                    },
-                    "name": {
-                        "type": "string"
-                    },
-                    "email": {
-                        "type": "string"
-                    },
-                    "picture": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "job_title": {
-                        "type": "string",
-                        "nullable": true,
-                        "example": "Dev Frontend"
-                    },
-                    "bio": {
-                        "type": "string",
-                        "nullable": true,
-                        "example": "Dev Frontend em Atibaia. Trabalha com React e TypeScript."
-                    },
-                    "city": {
-                        "type": "string",
-                        "nullable": true,
-                        "example": "Atibaia"
-                    },
-                    "state": {
-                        "type": "string",
-                        "nullable": true,
-                        "minLength": 2,
-                        "maxLength": 2,
-                        "example": "SP"
-                    },
-                    "birth_date": {
-                        "type": "string",
-                        "format": "date",
-                        "nullable": true,
-                        "example": "1998-04-12"
-                    },
-                    "is_active": {
-                        "type": "boolean",
-                        "example": true
-                    }
-                }
-            },
-            "UserListResponse": {
-                "type": "object",
-                "properties": {
-                    "page": {
-                        "type": "integer"
-                    },
-                    "limit": {
-                        "type": "integer"
-                    },
-                    "total": {
-                        "type": "integer"
-                    },
-                    "next": {
-                        "type": [
-                            "integer",
-                            "null"
-                        ]
-                    },
-                    "data": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/User"
                         }
                     }
                 }

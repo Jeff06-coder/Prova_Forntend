@@ -2,7 +2,7 @@ import { AUTH_COOKIE_NAME, verifyToken } from '../../Services/AuthService.js'
 
 /**
  * Único middleware de autenticação da API: lê o JWT do cookie auth_token
- * (nunca de Authorization), confere e grava request.userId. O dono de qualquer
+ * (nunca de cabeçalho), confere e grava request.userId. O dono de qualquer
  * recurso /me sai daqui, nunca do cliente.
  */
 export default function AuthMiddleware(request, response, next) {
