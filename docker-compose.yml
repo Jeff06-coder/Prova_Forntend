@@ -310,8 +310,7 @@ services:
   grafana-container:
     image: grafana/grafana:12.1.0
     restart: unless-stopped
-    env_file:
-      - .env
+    # Sem env_file: o Grafana está na borda e só recebe o que o datasource do Postgres usa (nada de JWT_SECRET)
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
@@ -319,6 +318,9 @@ services:
       # O datasource do Postgres lê estas variáveis (provisioning interpola $VAR)
       POSTGRES_HOST: postgres_host
       POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     depends_on:
       - prometheus-container
       - postgres-container
