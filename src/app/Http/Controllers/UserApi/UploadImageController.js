@@ -18,7 +18,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export default async function UploadImageController(request, response) {
     try {
         const image = request.files.image;
-        const user = request.user;
+        const user = request.targetUser;
 
         // Define o diretório de armazenamento
         const storagePath = path.resolve(process.cwd(), 'storage/users');

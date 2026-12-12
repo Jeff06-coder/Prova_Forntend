@@ -1,128 +1,108 @@
 /**
  * Arquivo principal de rotas da aplicação.
- * Define todas as rotas da API REST e servindo de arquivos estáticos.
+ *
+ * O prefixo /api existe só no Nginx (location /api/ remove o prefixo): aqui as rotas são /login, /users, /me...
+ * A ORDEM abaixo é o que garante que nada fica sem proteção e que nada aberto fica bloqueado:
+ *  1. middlewares globais (CORS, métricas, cookies, corpo)
+ *  2. GET /metrics (o Prometheus coleta sem cookie pela data-network; o Nginx bloqueia para o navegador)
+ *  3. Swagger /docs
+ *  4. Views EJS (páginas, com os RedirectIf* delas; saem no Passo 11/12)
+ *  5. API pública: só POST /login e POST /users
+ *  6. AuthMiddleware global: daqui para baixo tudo exige o cookie auth_token
+ *  7. routers protegidos
+ *  8. 404 e ErrorHandlerMiddleware
  */
 
 import { Router } from 'express';
 import express from 'express';
 import path from 'path';
-import CONSTANTS from '../bootstrap/config.js';
-import Return404Controller from '../app/Http/Controllers/Return404Controller.js';
-import userRouter from './apis/userRouter.js';
-import fileUpload from 'express-fileupload';
 import swaggerUi from 'swagger-ui-express';
-import LoginController from '../app/Http/Controllers/LoginController.js';
-import MetricsController from '../app/Http/Controllers/MetricsController.js';
-import MetricsMiddleware from '../app/Http/Middlewares/MetricsMiddleware.js';
-import AuthMiddleware from '../app/Http/Middlewares/AuthMiddleware.js';
-import CorsMiddleware from '../app/Http/Middlewares/CorsMiddleware.js';
-import ParseCookiesMiddleware from '../app/Http/Middlewares/ParseCookiesMiddleware.js';
+import CONSTANTS from '../bootstrap/config.js';
 import SwaggerDoc from '../app/Http/SwaggerDoc.js';
-import LoginViewController from '../app/Http/Controllers/Views/LoginViewController.js';
+
+import CorsMiddleware from '../app/Http/Middlewares/CorsMiddleware.js';
+import MetricsMiddleware from '../app/Http/Middlewares/MetricsMiddleware.js';
+import ParseCookiesMiddleware from '../app/Http/Middlewares/ParseCookiesMiddleware.js';
+import AuthMiddleware from '../app/Http/Middlewares/AuthMiddleware.js';
+import ErrorHandlerMiddleware from '../app/Http/Middlewares/ErrorHandlerMiddleware.js';
 import RedirectIfAuthenticatedMiddleware from '../app/Http/Middlewares/RedirectIfAuthenticatedMiddleware.js';
 import RedirectIfGuestMiddleware from '../app/Http/Middlewares/RedirectIfGuestMiddleware.js';
+
+import MetricsController from '../app/Http/Controllers/MetricsController.js';
+import Return404Controller from '../app/Http/Controllers/Return404Controller.js';
+import LoginController from '../app/Http/Controllers/Auth/LoginController.js';
+import CreateUserController from '../app/Http/Controllers/UserApi/CreateUserController.js';
+import LoginViewController from '../app/Http/Controllers/Views/LoginViewController.js';
 import ChatViewController from '../app/Http/Controllers/Views/ChatViewController.js';
-import LogoutController from '../app/Http/Controllers/Views/LogoutController.js';
+import LogoutViewController from '../app/Http/Controllers/Views/LogoutViewController.js';
 import UsersViewController from '../app/Http/Controllers/Views/UsersViewController.js';
+
+import authRouter from './apis/authRouter.js';
+import userRouter from './apis/userRouter.js';
 
 const router = Router();
 
-/**
- * Middleware de CORS
- * Libera o acesso à API para o front-end de desenvolvimento (Vite)
- */
+/** ======================== 1. Middlewares globais ======================== */
+
+/** CORS: libera a API para o front-end de desenvolvimento (Vite) */
 router.use(CorsMiddleware);
 
-/**
- * Métricas: mede a duração de toda requisição (histograma do Prometheus)
- */
+/** Métricas: mede a duração de toda requisição (histograma do Prometheus) */
 router.use(MetricsMiddleware);
 
-/**
- * Endpoint que o Prometheus coleta (o nginx bloqueia o acesso de fora)
- * GET /metrics
- */
-router.get('/metrics', MetricsController);
-
-/**
- * Middleware para parsear cookies
- * Permite ler cookies nas requisições
- */
+/** Cookies em request.cookies: precisa rodar antes do AuthMiddleware */
 router.use(ParseCookiesMiddleware);
 
-/**
- * Middleware para parsear requisições com Content-Type: application/json
- * Permite receber e processar dados JSON no body das requisições
- */
+/** Corpo JSON e de formulário (o LoginForm antigo manda URLSearchParams) */
 router.use(express.json());
+router.use(express.urlencoded({ extended: false }));
 
-/**
- * Middleware para parsear requisições com Content-Type: application/x-www-form-urlencoded
- * Permite receber dados enviados por formulários HTML tradicionais
- */
-router.use(express.urlencoded({ extended: true }));
+/** ======================== 2. Métricas ======================== */
 
-/**
- * Middleware para upload de arquivos
- * Adiciona suporte a multipart/form-data para envio de arquivos
- */
-router.use(fileUpload());
+/** GET /metrics: público dentro da data-network (Prometheus), bloqueado no Nginx */
+router.get('/metrics', MetricsController);
 
-/**
- * Rota raiz: provisório, manda para o login (senão a raiz cai no 404)
- * GET /
- */
+/** ======================== 3. Documentação ======================== */
+
+router.use('/docs', swaggerUi.serve, swaggerUi.setup(SwaggerDoc()));
+
+/** ======================== 4. Views EJS (páginas) ======================== */
+
+/** Raiz: provisório, manda para o login */
 router.get('/', (request, response) => response.redirect('/login'));
 
-/**
- * Middleware para servir arquivos estáticos da pasta 'public'
- * Qualquer arquivo em public/ será acessível diretamente
- * Ex: public/teste.css será acessível em /teste.css
- */
+/** Arquivos compilados pelo Vite (public-volume). storage/ NUNCA é servido: a foto só sai por GET /me/picture */
 router.use(express.static(path.join(CONSTANTS.DIR, 'public')));
 
-/**
- * ========================================
- * VIEWS (HTML montado no servidor com EJS)
- * ========================================
- */
-
-/** Chat em tempo real (React + WebSocket): View pública, sem login; o nome é digitado na própria tela. O túnel abre em /socket.io/ (nginx → container websocket) */
+/** Chat em tempo real (React + WebSocket). O túnel abre em /socket.io/ (nginx → container websocket) */
 router.get('/chat', ChatViewController);
 
 /** Login: se já tem sessão válida, o middleware redireciona antes do HTML existir */
 router.get('/login', RedirectIfAuthenticatedMiddleware, LoginViewController);
 
-/** Logout: o cookie auth_token é HttpOnly, só o servidor consegue apagá-lo */
-router.get('/logout', LogoutController);
+/** Logout da View: zera o cookie e volta para o login */
+router.get('/logout', LogoutViewController);
 
-/** Usuários (React dentro da View): sem sessão válida, o middleware redireciona para /login antes do HTML existir */
+/** Usuários (React dentro da View): sem sessão válida, redireciona para /login */
 router.get('/usuarios', RedirectIfGuestMiddleware, UsersViewController);
 
-/**
- * Rota de documentação Swagger
- * Usa swagger-ui-express com o spec gerado pelo DocSwaggerController.
- */
-router.use('/docs', swaggerUi.serve, swaggerUi.setup(SwaggerDoc()));
+/** ======================== 5. API pública ======================== */
 
-/**
- * ========================================
- * ROTAS DE API REST
- * ========================================
- */
+router.post('/login', LoginController);
+router.post('/users', CreateUserController);
 
-/** Login */
-router.post('/api/login', LoginController);
+/** ======================== 6. Daqui para baixo, tudo protegido ======================== */
 
-/** Router para usuários */
-router.use("/users", userRouter);
+router.use(AuthMiddleware);
 
-/**
- * Fallback 404 para requisições não encontradas
- * Captura qualquer rota que não foi definida acima
- * e retorna um erro 404 apropriado
- */
+/** ======================== 7. API protegida ======================== */
+
+router.use(authRouter);
+router.use('/users', userRouter);
+
+/** ======================== 8. 404 e erros ======================== */
+
 router.use(Return404Controller);
+router.use(ErrorHandlerMiddleware);
 
 export default router;
-

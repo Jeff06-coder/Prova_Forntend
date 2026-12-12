@@ -9,7 +9,7 @@ export function LoginForm() {
     const [error, setError] = useState("")
     const [isLoading, setIsLoading] = useState(false)
 
-    // Enviar o formulário: o servidor valida a senha e grava o JWT no cookie HttpOnly
+    // Enviar o formulário: o servidor valida a senha e grava o JWT no cookie auth_token (Set-Cookie, SameSite=Strict)
     async function handleSubmit(event: FormEvent) {
         event.preventDefault()
         setError("")

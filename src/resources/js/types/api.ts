@@ -56,7 +56,7 @@ export interface PaginationParams {
 // ── Tipos específicos de autenticação ───────────────────────
 
 export interface LoginResponse {
-  userId: number;
+  user: User;
 }
 
 /**

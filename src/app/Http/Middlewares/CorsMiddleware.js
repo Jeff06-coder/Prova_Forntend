@@ -17,7 +17,7 @@ export default function CorsMiddleware(request, response, next) {
     }
 
     response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-    response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    response.setHeader("Access-Control-Allow-Headers", "Content-Type");
     response.setHeader("Access-Control-Allow-Credentials", "true");
 
     // Responde imediatamente às requisições de preflight (OPTIONS)

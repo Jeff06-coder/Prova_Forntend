@@ -5,13 +5,13 @@ const LIMIT = 10;
 /**
  * Tela de usuarios como View: o HTML vem de resources/views/users.ejs e o React
  * monta a lista de usuarios dentro do #root.
- * O usuario logado vem do token ja verificado (request.user); a primeira
+ * O usuario logado vem do token ja verificado (request.userId); a primeira
  * pagina de usuarios e lida aqui, sem a senha.
  *
  * Rota: GET /usuarios (protegida por RedirectIfGuestMiddleware)
  */
 export default async function UsersViewController(request, response) {
-    const user = await UserModel.findByPk(request.user.id);
+    const user = await UserModel.findByPk(request.userId);
 
     if (!user) {
         return response.redirect("/login");

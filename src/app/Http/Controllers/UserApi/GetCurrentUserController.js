@@ -2,7 +2,7 @@ import UserModel from "../../../Models/UserModel.js";
 
 export default async function GetCurrentUserController(request, response) {
     try {
-        const userId = request.user.id;
+        const userId = request.userId;
 
         const user = await UserModel.findByPk(userId);
 

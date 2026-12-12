@@ -1,29 +1,24 @@
-import jwt from "jsonwebtoken";
+import { AUTH_COOKIE_NAME, verifyToken } from '../../Services/AuthService.js'
 
 /**
- * Middleware de página (View).
+ * Middleware de página (View EJS; sai no Passo 11/12).
  *
- * Se o usuário JÁ tem sessão válida (cookie auth_token com JWT de assinatura e
- * validade verificadas), não faz sentido mostrar o login: redireciona para a View
- * de usuários (/usuarios) ANTES de o HTML ser montado. Sem cookie, ou com token inválido/expirado,
- * segue para o controller.
- *
- * Antes isso era feito no navegador (checkAuthentication no login.ts),
- * depois que a página já tinha chegado. Com arquivo estático não havia
- * outro jeito: o Nginx não sabe o que é um JWT.
+ * Se o usuário JÁ tem sessão válida (cookie auth_token com JWT de assinatura e validade
+ * verificadas pelo AuthService), não faz sentido mostrar o login: redireciona para /usuarios
+ * ANTES de o HTML ser montado. Sem cookie, ou com token inválido/expirado, segue para o controller.
  */
 export default function RedirectIfAuthenticatedMiddleware(request, response, next) {
-    const token = request.cookies.auth_token;
+    const token = request.cookies?.[AUTH_COOKIE_NAME]
 
     if (!token) {
-        return next();
+        return next()
     }
 
     try {
-        jwt.verify(token, process.env.JWT_SECRET);
+        verifyToken(token)
     } catch (error) {
-        return next();
+        return next()
     }
 
-    return response.redirect("/usuarios");
+    return response.redirect('/usuarios')
 }

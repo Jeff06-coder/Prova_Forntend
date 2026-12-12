@@ -12,7 +12,7 @@ export async function validateTokenApi(): Promise<ValidationResult> {
     // Se o token for inválido/expirado, vai retornar 401
     // Precisamos saber o id do usuário, mas ele tá no cookie...
     // Solução: criar um endpoint que retorna o usuário autenticado atual
-    const { data } = await clientApi.get<User>(`/users/me`);
+    const { data } = await clientApi.get<User>(`/me`);
 
     return { valid: true, data };
   } catch (error) {

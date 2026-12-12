@@ -52,7 +52,7 @@ export default async function VerifyImageMiddleware(request, response, next) {
         }
 
         // Armazena o usuário no request para uso no controlador
-        request.user = user;
+        request.targetUser = user;
 
         // Passa o controle para o próximo middleware/controlador
         next();
