@@ -16,7 +16,7 @@ export default async function DeleteUserController(request, response) {
         await user.destroy();
 
         // O job não acha mais o usuário no Postgres e remove o documento do Elasticsearch
-        await SyncUserElasticJob.dispatch("default", { id: Number(id) });
+        await SyncUserElasticJob.dispatch("sync-elastic", { id: Number(id) });
 
         return response.status(204).send();
     } catch (error) {

@@ -45,7 +45,7 @@ export default async function CreateUserController(request, response) {
         });
 
         // Fora do ciclo HTTP: o worker indexa no Elasticsearch depois
-        await SyncUserElasticJob.dispatch("default", { id: user.id });
+        await SyncUserElasticJob.dispatch("sync-elastic", { id: user.id });
 
         return response.status(201).json(user);
     } catch (error) {

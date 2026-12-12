@@ -9,18 +9,24 @@ server {
     
     listen ${NGINX_PORT}; # Porta em que o NGINX vai escutar, vem do .env
 
-    root /var/www/; # Diretório raiz dos arquivos estáticos, inseridos do coker compose
+    root /var/www/public; # Diretório raiz dos arquivos estáticos: o build do Vite no public-volume (só leitura)
     index index.html; # Arquivo padrão a ser carregado, nos arquivos estáticos
 
     client_max_body_size 100M; # Tamanho máximo permitido do corpo da requisição
 
     # /metrics é do Prometheus: de fora (pelo nginx) devolve 404; o Prometheus coleta direto no nodeweb, pela data-network
-    location = /metrics {
+    # Regex: pega /metrics, /metrics/... e /api/metrics (o Express aceita a barra no fim, o "= /metrics" deixava escapar)
+    location ~ ^/(api/)?metrics(/|$) {
         return 404;
     }
 
+    # Raiz: o build não tem index.html, então a "/" vai para o Node (senão o $uri/ casava com a pasta e dava 403)
+    location = / {
+        try_files /index.html @node;
+    }
+
     location / {
-        autoindex on; # Mostra índice de arquivos se não encontrar o index
+        autoindex off; # Nunca lista os arquivos do diretório
         try_files $uri.html $uri $uri/ @node; # Procura o arquivo estático => procura o diretório estático => senao vai para o bloco @node
     }
 

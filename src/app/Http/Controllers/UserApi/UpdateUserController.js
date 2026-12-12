@@ -49,7 +49,7 @@ export default async function UpdateUserController(request, response) {
         await user.save();
 
         // Fora do ciclo HTTP: o worker atualiza o documento no Elasticsearch depois
-        await SyncUserElasticJob.dispatch("default", { id: user.id });
+        await SyncUserElasticJob.dispatch("sync-elastic", { id: user.id });
 
         return response.json(user);
     } catch (error) {
