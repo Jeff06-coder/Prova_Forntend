@@ -24,7 +24,7 @@ export default async function loadCommands(commandsPath, program) {
 }
 
 function registerCommand(commandDefinition, program) {
-    let command = program
+    const command = program
         .command(commandDefinition.name)
         .description(commandDefinition.description ?? '')
 

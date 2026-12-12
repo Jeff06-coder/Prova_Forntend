@@ -3,6 +3,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import loadJobs from './utils/loadJobs.js'
 import rabbit from './database/connections/rabbit.js'
+import bootstrap from './bootstrap/app.js'
+
+// Inicializador: .env e relações entre os Models (initRelations) antes de atender qualquer coisa
+bootstrap()
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -37,6 +41,16 @@ process.on('SIGTERM', async () => {
     process.exit(0)
 })
 
+// Lê o corpo da mensagem ({ job, payload }); mensagem ilegível é descartada com log
+function parseMessage(msg) {
+    try {
+        return JSON.parse(msg.content.toString())
+    } catch (error) {
+        console.error('Falha ao ler mensagem:', error)
+        return null
+    }
+}
+
 await rabbit.connect()
 
 console.log(`Worker iniciado. Aguardando mensagens na fila: ${queue}`)
@@ -46,18 +60,14 @@ await rabbit.consume(queue, async (msg) => {
         return
     }
 
-    let payload = null
-    let jobName = null
+    const data = parseMessage(msg)
 
-    try {
-        const content = msg.content.toString()
-        const data = JSON.parse(content)
-        jobName = data.job
-        payload = data.payload
-    } catch (error) {
-        console.error('Falha ao ler mensagem:', error)
+    if (!data) {
         return
     }
+
+    const jobName = data.job
+    const payload = data.payload
 
     if (!jobName || !jobs[jobName]) {
         console.error(`Job não encontrado: ${jobName}`)

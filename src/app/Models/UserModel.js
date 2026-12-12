@@ -66,8 +66,31 @@ const UserModel = sequelize.define(
         tableName: 'users',
         timestamps: true,
         createdAt: 'created_at',
-        updatedAt: 'updated_at'
+        updatedAt: 'updated_at',
+
+        // Nenhuma consulta traz a senha por padrão; só o login pede o scope withPassword
+        defaultScope: {
+            attributes: { exclude: ['password'] }
+        },
+
+        scopes: {
+            withPassword: {
+                attributes: { include: ['password'] }
+            }
+        }
     }
 )
+
+/**
+ * Segunda trava: o defaultScope só vale para consultas. A instância devolvida por create()/save()
+ * ainda tem o hash, então a serialização (response.json, JSON.stringify) sempre remove a senha.
+ */
+UserModel.prototype.toJSON = function toJSON() {
+    const values = { ...this.get() }
+
+    delete values.password
+
+    return values
+}
 
 export default UserModel

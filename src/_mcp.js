@@ -6,6 +6,10 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import loadTools from './utils/loadTools.js'
+import bootstrap from './bootstrap/app.js'
+
+// Inicializador: .env e relações entre os Models (initRelations) antes de atender qualquer coisa
+bootstrap()
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -55,15 +59,19 @@ const createServer = () => {
     return server
 }
 
-if (transport === 'stdio') {
+// stdio: a IA abre este processo e conversa pela entrada/saída padrão
+async function startStdio() {
     await createServer().connect(new StdioServerTransport())
     log(`MCP (stdio) pronto com ${tools.length} tools`)
-} else {
-    const app = express()
-    app.use(express.json())
+}
+
+// http: a IA faz POST /mcp pela rede
+function startHttp() {
+    const httpApp = express()
+    httpApp.use(express.json())
 
     // Um endpoint só: a IA faz POST /mcp com cada chamada (JSON-RPC). Sem sessão: cada chamada é independente
-    app.post('/mcp', async (request, response) => {
+    httpApp.post('/mcp', async (request, response) => {
         const server = createServer()
         const httpTransport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
 
@@ -77,9 +85,17 @@ if (transport === 'stdio') {
     })
 
     // Sem sessão não há stream aberto pelo servidor: GET e DELETE não se aplicam
-    app.all('/mcp', (request, response) => {
+    httpApp.all('/mcp', (request, response) => {
         response.status(405).json({ jsonrpc: '2.0', error: { code: -32000, message: 'Método não permitido' }, id: null })
     })
 
-    app.listen(port, () => log(`MCP (http) pronto com ${tools.length} tools em http://0.0.0.0:${port}/mcp`))
+    httpApp.listen(port, () => log(`MCP (http) pronto com ${tools.length} tools em http://0.0.0.0:${port}/mcp`))
+}
+
+if (transport === 'stdio') {
+    await startStdio()
+}
+
+if (transport !== 'stdio') {
+    startHttp()
 }

@@ -1,105 +1,129 @@
-import bcrypt from 'bcrypt'
+import sequelize from '../connections/sequelize.js'
+import UserModel from '../../app/Models/UserModel.js'
+import AddressModel from '../../app/Models/AddressModel.js'
+import CourseModel from '../../app/Models/CourseModel.js'
+import UserCourseModel from '../../app/Models/UserCourseModel.js'
+import MessageModel from '../../app/Models/MessageModel.js'
+import { hashPassword } from '../../app/Services/PasswordService.js'
+
+/**
+ * Seed inicial da Faculdade. Idempotente: rodar duas vezes não duplica nem quebra
+ * (findOrCreate por e-mail/nome e ignoreDuplicates na pivô).
+ *
+ * Grava direto no banco: NÃO despacha o SyncUserElasticJob. O reindex do Passo 7 cobre o Elasticsearch.
+ */
+
+const PASSWORD = '123456'
 
 const users = [
-    { name: 'Alice Souza', email: 'alice.souza@example.com', password: 'senha123' },
-    { name: 'Bruno Lima', email: 'bruno.lima@example.com', password: 'senha123' },
-    { name: 'Carla Mendes', email: 'carla.mendes@example.com', password: 'senha123' },
-    { name: 'Daniel Alves', email: 'daniel.alves@example.com', password: 'senha123' },
-    { name: 'Elisa Rocha', email: 'elisa.rocha@example.com', password: 'senha123' },
-    { name: 'Fabio Cardoso', email: 'fabio.cardoso@example.com', password: 'senha123' },
-    { name: 'Gabriela Nunes', email: 'gabriela.nunes@example.com', password: 'senha123' },
-    { name: 'Henrique Barbosa', email: 'henrique.barbosa@example.com', password: 'senha123' },
-    { name: 'Isabela Farias', email: 'isabela.farias@example.com', password: 'senha123' },
-    { name: 'Joao Pereira', email: 'joao.pereira@example.com', password: 'senha123' },
-    { name: 'Karina Ribeiro', email: 'karina.ribeiro@example.com', password: 'senha123' },
-    { name: 'Leonardo Castro', email: 'leonardo.castro@example.com', password: 'senha123' },
-    { name: 'Mariana Duarte', email: 'mariana.duarte@example.com', password: 'senha123' },
-    { name: 'Nicolas Teixeira', email: 'nicolas.teixeira@example.com', password: 'senha123' },
-    { name: 'Olivia Correia', email: 'olivia.correia@example.com', password: 'senha123' },
-    { name: 'Pedro Azevedo', email: 'pedro.azevedo@example.com', password: 'senha123' },
-    { name: 'Quenia Moraes', email: 'quenia.moraes@example.com', password: 'senha123' },
-    { name: 'Rafael Monteiro', email: 'rafael.monteiro@example.com', password: 'senha123' },
-    { name: 'Sabrina Freitas', email: 'sabrina.freitas@example.com', password: 'senha123' },
-    { name: 'Thiago Pinto', email: 'thiago.pinto@example.com', password: 'senha123' },
-    { name: 'Ursula Campos', email: 'ursula.campos@example.com', password: 'senha123' },
-    { name: 'Vitor Guimaraes', email: 'vitor.guimaraes@example.com', password: 'senha123' },
-    { name: 'Wesley Moreira', email: 'wesley.moreira@example.com', password: 'senha123' },
-    { name: 'Ximena Batista', email: 'ximena.batista@example.com', password: 'senha123' },
-    { name: 'Yasmin Cavalcante', email: 'yasmin.cavalcante@example.com', password: 'senha123' },
-    { name: 'Zeca Andrade', email: 'zeca.andrade@example.com', password: 'senha123' },
-    { name: 'Amanda Vasconcelos', email: 'amanda.vasconcelos@example.com', password: 'senha123' },
-    { name: 'Bernardo Tavares', email: 'bernardo.tavares@example.com', password: 'senha123' },
-    { name: 'Camila Siqueira', email: 'camila.siqueira@example.com', password: 'senha123' },
-    { name: 'Diego Fontes', email: 'diego.fontes@example.com', password: 'senha123' },
-    { name: 'Eduarda Macedo', email: 'eduarda.macedo@example.com', password: 'senha123' },
-    { name: 'Felipe Salgado', email: 'felipe.salgado@example.com', password: 'senha123' },
-    { name: 'Giovana Ramalho', email: 'giovana.ramalho@example.com', password: 'senha123' },
-    { name: 'Hugo Peixoto', email: 'hugo.peixoto@example.com', password: 'senha123' },
-    { name: 'Ines Dantas', email: 'ines.dantas@example.com', password: 'senha123' },
-    { name: 'Julio Bezerra', email: 'julio.bezerra@example.com', password: 'senha123' },
-    { name: 'Luiza Pimentel', email: 'luiza.pimentel@example.com', password: 'senha123' },
-    { name: 'Marcelo Coutinho', email: 'marcelo.coutinho@example.com', password: 'senha123' },
-    { name: 'Natalia Vieira', email: 'natalia.vieira@example.com', password: 'senha123' },
-    { name: 'Otavio Rezende', email: 'otavio.rezende@example.com', password: 'senha123' }
-]
-
-// Dados de perfil para a API de busca: combinados pelo índice do usuário,
-// para cada um ter cidade/UF, cargo, bio, nascimento e situação diferentes
-const cities = [
-    ['Atibaia', 'SP'], ['São Paulo', 'SP'], ['Campinas', 'SP'], ['Bragança Paulista', 'SP'],
-    ['Belo Horizonte', 'MG'], ['Rio de Janeiro', 'RJ'], ['Curitiba', 'PR'], ['Florianópolis', 'SC'],
-    ['Porto Alegre', 'RS'], ['Recife', 'PE']
-]
-
-const jobs = [
-    'Dev Frontend', 'Dev Backend', 'Analista de Dados', 'Designer UX',
-    'DevOps', 'Analista de Suporte', 'Gerente de Projetos', 'Dev Mobile'
-]
-
-const interests = [
-    'React e TypeScript', 'APIs REST com Node.js', 'bancos de dados PostgreSQL', 'Docker e containers',
-    'acessibilidade na web', 'testes automatizados', 'Elasticsearch e busca', 'filas com RabbitMQ'
-]
-
-function profile(index) {
-    const [city, state] = cities[index % cities.length]
-    const job = jobs[index % jobs.length]
-    const interest = interests[(index * 3) % interests.length]
-    const otherInterest = interests[(index * 5 + 1) % interests.length]
-
-    const year = 1975 + ((index * 7) % 30)
-    const month = String((index % 12) + 1).padStart(2, '0')
-    const day = String(((index * 3) % 28) + 1).padStart(2, '0')
-
-    return {
-        job_title: job,
-        bio: `${job} em ${city}. Trabalha com ${interest} e estuda ${otherInterest}.`,
-        city: city,
-        state: state,
-        birth_date: `${year}-${month}-${day}`,
-        // 1 a cada 7 usuários fica inativo, para ter o que filtrar
-        is_active: index % 7 !== 6
+    {
+        name: 'Aluno Teste', email: 'aluno@teste.com',
+        job_title: 'Estudante de Frontend', bio: 'Aluno de ADS. Estuda React, TypeScript e Node.js.',
+        city: 'Atibaia', state: 'SP', birth_date: '2002-03-15'
+    },
+    {
+        name: 'Maria Souza', email: 'maria@teste.com',
+        job_title: 'Dev Backend', bio: 'Trabalha com APIs REST em Node.js e PostgreSQL.',
+        city: 'Bragança Paulista', state: 'SP', birth_date: '1999-07-22'
+    },
+    {
+        name: 'João Pereira', email: 'joao@teste.com',
+        job_title: 'Analista de Redes', bio: 'Cuida de infraestrutura, Docker e Nginx.',
+        city: 'Campinas', state: 'SP', birth_date: '1997-11-02'
+    },
+    {
+        name: 'Ana Lima', email: 'ana@teste.com',
+        job_title: 'Designer UX', bio: 'Pesquisa com usuários e acessibilidade na web.',
+        city: 'São Paulo', state: 'SP', birth_date: '2001-05-30'
     }
+]
+
+const addresses = {
+    'aluno@teste.com': [
+        { name: 'Casa', district: 'Centro', city: 'Atibaia' },
+        { name: 'Trabalho', district: 'Jardim Alvinópolis', city: 'Atibaia' }
+    ],
+    'maria@teste.com': [{ name: 'Casa', district: 'Taboão', city: 'Bragança Paulista' }],
+    'joao@teste.com': [{ name: 'Casa', district: 'Cambuí', city: 'Campinas' }],
+    'ana@teste.com': [{ name: 'Casa', district: 'Pinheiros', city: 'São Paulo' }]
 }
 
-export default async function seed(postgres) {
-    for (const [index, user] of users.entries()) {
-        const hashedPassword = await bcrypt.hash(user.password, 10)
-        const data = profile(index)
+const courses = [
+    { name: 'Frontend', professor: 'Prof. Luan Tavares' },
+    { name: 'Backend', professor: 'Prof. Carla Mendes' },
+    { name: 'Banco de Dados', professor: 'Prof. Rafael Monteiro' },
+    { name: 'Redes', professor: 'Prof. Hugo Peixoto' },
+    { name: 'Engenharia de Software', professor: 'Prof. Natalia Vieira' }
+]
 
-        // Usuário novo: insere tudo. Usuário que já existia: só completa o perfil (senha intacta)
-        await postgres.query(
-            `INSERT INTO users (name, email, password, job_title, bio, city, state, birth_date, is_active, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
-             ON CONFLICT (email) DO UPDATE SET
-                job_title = EXCLUDED.job_title,
-                bio = EXCLUDED.bio,
-                city = EXCLUDED.city,
-                state = EXCLUDED.state,
-                birth_date = EXCLUDED.birth_date,
-                is_active = EXCLUDED.is_active,
-                updated_at = NOW()`,
-            [user.name, user.email, hashedPassword, data.job_title, data.bio, data.city, data.state, data.birth_date, data.is_active]
-        )
-    }
+const enrollments = {
+    'aluno@teste.com': ['Frontend', 'Backend', 'Banco de Dados'],
+    'maria@teste.com': ['Backend', 'Banco de Dados'],
+    'joao@teste.com': ['Redes'],
+    'ana@teste.com': ['Frontend', 'Engenharia de Software']
+}
+
+// Mensagens só de quem está matriculado no curso (sala)
+const messages = [
+    { course: 'Frontend', email: 'aluno@teste.com', text: 'Bom dia, turma! Alguém já começou o projeto da prova?' },
+    { course: 'Frontend', email: 'ana@teste.com', text: 'Comecei pelas telas de login e cadastro.' },
+    { course: 'Frontend', email: 'aluno@teste.com', text: 'Boa! Vou fazer a parte da API.' },
+    { course: 'Backend', email: 'maria@teste.com', text: 'Lembrando: o cookie é SameSite=Strict.' },
+    { course: 'Backend', email: 'aluno@teste.com', text: 'Valeu, Maria! Já ajustei o middleware.' }
+]
+
+export default async function seed() {
+    await sequelize.transaction(async (transaction) => {
+        const usersByEmail = {}
+
+        for (const user of users) {
+            const [record] = await UserModel.findOrCreate({
+                where: { email: user.email },
+                defaults: { ...user, password: await hashPassword(PASSWORD) },
+                transaction
+            })
+
+            usersByEmail[user.email] = record
+        }
+
+        for (const [email, list] of Object.entries(addresses)) {
+            for (const address of list) {
+                await AddressModel.findOrCreate({
+                    where: { id_user: usersByEmail[email].id, name: address.name },
+                    defaults: address,
+                    transaction
+                })
+            }
+        }
+
+        const coursesByName = {}
+
+        for (const course of courses) {
+            const [record] = await CourseModel.findOrCreate({
+                where: { name: course.name },
+                defaults: course,
+                transaction
+            })
+
+            coursesByName[course.name] = record
+        }
+
+        const pivotRows = Object.entries(enrollments).flatMap(([email, names]) => {
+            return names.map((name) => ({ id_user: usersByEmail[email].id, id_course: coursesByName[name].id }))
+        })
+
+        // PK composta (id_user, id_course): ON CONFLICT DO NOTHING na segunda rodada
+        await UserCourseModel.bulkCreate(pivotRows, { ignoreDuplicates: true, transaction })
+
+        for (const message of messages) {
+            await MessageModel.findOrCreate({
+                where: {
+                    id_course: coursesByName[message.course].id,
+                    id_user: usersByEmail[message.email].id,
+                    text: message.text
+                },
+                transaction
+            })
+        }
+    })
 }

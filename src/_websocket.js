@@ -6,6 +6,10 @@ import { Server } from 'socket.io'
 import loadEvents from './utils/loadEvents.js'
 import { createPresence } from './utils/presence.js'
 import rabbit from './database/connections/rabbit.js'
+import bootstrap from './bootstrap/app.js'
+
+// Inicializador: .env e relações entre os Models (initRelations) antes de atender qualquer coisa
+bootstrap()
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
