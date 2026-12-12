@@ -1,0 +1,27 @@
+# segredos
+.env
+.env.*
+!.env.example
+!.env.docker
+
+# dependências e build (o public/ só existe no public-volume)
+node_modules/
+public/
+src/public/
+
+# uploads de usuários (mantém a pasta)
+src/storage/users/*
+!src/storage/users/.gitkeep
+!src/storage/users/.gitignore
+
+# logs
+*.log
+src/logs/**
+!src/logs/nginx/
+!src/logs/nginx/.gitkeep
+!src/logs/nginx/.gitignore
+src/storage/logs/*
+!src/storage/logs/.gitkeep
+
+# ferramentas locais
+.claude/
