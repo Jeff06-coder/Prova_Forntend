@@ -52,34 +52,6 @@ async function sync(id) {
     return upsert(user);
 }
 
-/**
- * Carga em lote: indexa vários usuários numa requisição só (POST /_bulk).
- * O corpo é NDJSON: uma linha de ação ({ index: { _id } }) e uma linha de documento,
- * por usuário. "index" também é upsert: rodar de novo só substitui os documentos.
- * refresh=true: os documentos já ficam visíveis para a busca quando a resposta volta.
- */
-async function bulkIndex(users) {
-    if (users.length === 0) {
-        return { indexed: 0, errors: false };
-    }
-
-    const lines = [];
-
-    for (const user of users) {
-        lines.push(JSON.stringify({ index: { _index: INDEX, _id: String(user.id) } }));
-        lines.push(JSON.stringify(toDocument(user)));
-    }
-
-    // O _bulk exige uma quebra de linha no final
-    const body = lines.join('\n') + '\n';
-
-    const { data } = await elastic.post('/_bulk?refresh=true', body, {
-        headers: { 'Content-Type': 'application/x-ndjson' }
-    });
-
-    return { indexed: data.items.length, errors: data.errors };
-}
-
 /** Campos de texto: buscados como "contém" (LIKE '%valor%') */
 const TEXT_FIELDS = ['name', 'email', 'job_title', 'bio', 'city', 'state'];
 
@@ -166,7 +138,6 @@ export default {
     upsert,
     remove,
     sync,
-    bulkIndex,
     buildQuery,
     searchIds
 };
