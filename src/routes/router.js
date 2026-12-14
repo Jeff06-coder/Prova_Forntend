@@ -41,6 +41,7 @@ import authRouter from './apis/authRouter.js';
 import userRouter from './apis/userRouter.js';
 import meRouter from './apis/meRouter.js';
 import courseRouter from './apis/courseRouter.js';
+import searchRouter from './apis/searchRouter.js';
 
 const router = Router();
 
@@ -103,6 +104,7 @@ router.use(authRouter);
 router.use('/users', userRouter);
 router.use('/me', meRouter);
 router.use('/courses', courseRouter);
+router.use('/search', searchRouter);
 
 /** ======================== 8. 404 e erros ======================== */
 

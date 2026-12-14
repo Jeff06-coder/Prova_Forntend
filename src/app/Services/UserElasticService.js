@@ -1,41 +1,137 @@
-import elastic from '../../database/connections/elastic.js';
-import UserModel from '../Models/UserModel.js';
+import elastic from '../../database/connections/elastic.js'
+import UserModel from '../Models/UserModel.js'
+import HttpError from '../Errors/HttpError.js'
+import { sleep } from '../../utils/sleep.js'
 
 /**
- * Gerencia a cópia dos usuários no Elasticsearch (índice "users").
- * O Postgres é a fonte da verdade: o Elastic só guarda o que a busca precisa.
+ * Cópia dos usuários no Elasticsearch (índice "users"), só para a busca textual.
+ * O Postgres é a fonte da verdade: o índice guarda só os campos que a busca usa.
+ * Quem escreve aqui é exclusivamente o SyncElasticJob (fila sync-elastic).
  */
-const INDEX = 'users';
+export const INDEX = 'users'
 
-/** Monta o documento do Elastic a partir do usuário do Postgres (sem senha) */
-function toDocument(user) {
+const textWithKeyword = {
+    type: 'text',
+    fields: {
+        keyword: { type: 'keyword', ignore_above: 256 }
+    }
+}
+
+/**
+ * dynamic: strict → qualquer campo fora deste mapping é REJEITADO pelo Elastic.
+ * Assim password, birth_date etc. não entram no índice nem por engano.
+ */
+export const INDEX_MAPPING = {
+    mappings: {
+        dynamic: 'strict',
+        properties: {
+            name: textWithKeyword,
+            email: textWithKeyword,
+            job_title: textWithKeyword,
+            bio: textWithKeyword,
+            city: textWithKeyword,
+            state: textWithKeyword
+        }
+    }
+}
+
+/** Campos e pesos da busca: nome vale mais que e-mail, que vale mais que o resto */
+const SEARCH_FIELDS = ['name^3', 'email^2', 'job_title', 'bio', 'city']
+
+/** Espera do Elastic subindo (logo depois do docker compose up): até 30 tentativas, 2 s entre elas */
+const WAIT_ATTEMPTS = 30
+const WAIT_SECONDS = 2
+
+/** "Pronto" em memória: depois da primeira confirmação, não pergunta mais ao Elastic */
+const indexState = { isReady: false }
+
+function isStatus(error, status) {
+    return error?.response?.status === status
+}
+
+function errorType(error) {
+    return error?.response?.data?.error?.type
+}
+
+/**
+ * HEAD /users esperando o Elastic aceitar conexão. Sem resposta HTTP (ECONNREFUSED, timeout) = ainda subindo:
+ * espera e tenta de novo. Sem isso o worker consumiria o job, falharia e a mensagem se perderia (o worker dá ack).
+ */
+async function headIndexWhenUp() {
+    for (const attempt of Array.from({ length: WAIT_ATTEMPTS }, (_, index) => index + 1)) {
+        try {
+            return await elastic.head(`/${INDEX}`, {
+                validateStatus: (code) => code === 200 || code === 404
+            })
+        } catch (error) {
+            const isNotUpYet = !error.response && attempt < WAIT_ATTEMPTS
+
+            if (!isNotUpYet) {
+                throw error
+            }
+
+            console.warn(`Elasticsearch ainda não respondeu (${error.code ?? error.message}); tentativa ${attempt}/${WAIT_ATTEMPTS}`)
+            await sleep(WAIT_SECONDS)
+        }
+    }
+}
+
+/**
+ * Garante o índice com o mapping (idempotente):
+ * HEAD 200 → já existe; 404 → cria (PUT com o mapping); 400 resource_already_exists_exception
+ * (outro worker criou no meio do caminho) → pronto também.
+ */
+export async function ensureIndex() {
+    if (indexState.isReady) {
+        return
+    }
+
+    const { status } = await headIndexWhenUp()
+
+    if (status === 200) {
+        indexState.isReady = true
+        return
+    }
+
+    try {
+        await elastic.put(`/${INDEX}`, INDEX_MAPPING)
+    } catch (error) {
+        const isAlreadyCreated = isStatus(error, 400) && errorType(error) === 'resource_already_exists_exception'
+
+        if (!isAlreadyCreated) {
+            throw error
+        }
+    }
+
+    indexState.isReady = true
+}
+
+/** Documento do Elastic a partir do usuário do Postgres: só os campos do mapping */
+export function toDocument(user) {
     return {
         name: user.name,
         email: user.email,
         job_title: user.job_title,
         bio: user.bio,
         city: user.city,
-        state: user.state,
-        birth_date: user.birth_date,
-        is_active: user.is_active,
-        created_at: user.created_at
-    };
+        state: user.state
+    }
 }
 
 /** Cria ou substitui o documento: PUT /users/_doc/{id} (upsert) */
 async function upsert(user) {
-    const { data } = await elastic.put(`/${INDEX}/_doc/${user.id}`, toDocument(user));
+    const { data } = await elastic.put(`/${INDEX}/_doc/${user.id}`, toDocument(user))
 
-    return data.result; // "created" ou "updated"
+    return data.result // "created" ou "updated"
 }
 
 /** Remove o documento; 404 não é erro (o objetivo era ele não existir) */
 async function remove(id) {
     const { data } = await elastic.delete(`/${INDEX}/_doc/${id}`, {
         validateStatus: (status) => status === 200 || status === 404
-    });
+    })
 
-    return data.result; // "deleted" ou "not_found"
+    return data.result ?? 'not_found' // "deleted" ou "not_found"
 }
 
 /**
@@ -43,101 +139,58 @@ async function remove(id) {
  * Existe → upsert. Não existe mais → remove. Serve para criar, atualizar e excluir.
  */
 async function sync(id) {
-    const user = await UserModel.findByPk(id);
+    const user = await UserModel.findByPk(id)
 
     if (!user) {
-        return remove(id);
+        return remove(id)
     }
 
-    return upsert(user);
-}
-
-/** Campos de texto: buscados como "contém" (LIKE '%valor%') */
-const TEXT_FIELDS = ['name', 'email', 'job_title', 'bio', 'city', 'state'];
-
-/** Campos de data: buscados por intervalo { gte, lte } */
-const DATE_FIELDS = ['birth_date', 'created_at'];
-
-/** Campos booleanos: buscados pelo valor exato */
-const BOOLEAN_FIELDS = ['is_active'];
-
-/** * e ? são curingas do wildcard: o que o usuário digitou é escapado para virar texto */
-function escapeWildcard(value) {
-    return String(value).replace(/[\\*?]/g, (char) => `\\${char}`);
+    return upsert(user)
 }
 
 /**
- * Monta a query do Elastic a partir dos filtros do body.
- * Todos os filtros valem juntos (AND), dentro de um bool.filter.
- * Lança erro se vier um campo que não existe no índice.
+ * Etapa 1 da busca: o Elastic decide QUEM aparece e em que ordem (relevância, _score),
+ * e devolve só os ids (_source: false). Os dados vêm do Postgres depois (UserService.search).
+ * multi_match com fuzziness AUTO: tolera erro de digitação ("alnuo" acha "Aluno").
+ * Índice inexistente → nada encontrado. Elastic fora do ar ou 5xx → 503.
  */
-function buildQuery(filters) {
-    const filter = [];
-
-    for (const [field, value] of Object.entries(filters)) {
-        if (value === undefined || value === null || value === '') {
-            continue;
-        }
-
-        if (TEXT_FIELDS.includes(field)) {
-            // LIKE '%valor%': *valor* no subcampo .keyword (texto inteiro), sem diferenciar maiúscula
-            filter.push({
-                wildcard: {
-                    [`${field}.keyword`]: {
-                        value: `*${escapeWildcard(value)}*`,
-                        case_insensitive: true
-                    }
+async function searchIds(q, { page, limit }) {
+    try {
+        const { data } = await elastic.post(`/${INDEX}/_search`, {
+            _source: false,
+            from: (page - 1) * limit,
+            size: limit,
+            track_total_hits: true,
+            query: {
+                multi_match: {
+                    query: q,
+                    fields: SEARCH_FIELDS,
+                    fuzziness: 'AUTO'
                 }
-            });
-            continue;
+            }
+        })
+
+        return {
+            total: data.hits.total.value,
+            ids: data.hits.hits.map((hit) => Number(hit._id))
+        }
+    } catch (error) {
+        if (isStatus(error, 404) && errorType(error) === 'index_not_found_exception') {
+            return { total: 0, ids: [] }
         }
 
-        if (BOOLEAN_FIELDS.includes(field)) {
-            filter.push({ term: { [field]: value === true || value === 'true' } });
-            continue;
-        }
-
-        if (DATE_FIELDS.includes(field)) {
-            // { "gte": "1990-01-01", "lte": "1999-12-31" }: só as pontas que vierem
-            filter.push({ range: { [field]: { gte: value.gte, lte: value.lte } } });
-            continue;
-        }
-
-        throw new Error(`Campo de busca inválido: ${field}`);
+        console.error('Busca no Elasticsearch falhou:', error.message)
+        throw new HttpError(503, 'Busca indisponível')
     }
-
-    return { bool: { filter: filter } };
-}
-
-/**
- * Etapa 1 da busca: o Elastic resolve os filtros e devolve SÓ os ids (_source: false).
- * Os dados completos vêm depois do Postgres, pelo WHERE IN (fonte da verdade).
- */
-async function searchIds(filters, { page, limit }) {
-    const { data } = await elastic.post(`/${INDEX}/_search`, {
-        _source: false,
-        from: (page - 1) * limit,
-        size: limit,
-        track_total_hits: true,
-        sort: [{ created_at: 'desc' }],
-        query: buildQuery(filters)
-    });
-
-    return {
-        total: data.hits.total.value,
-        ids: data.hits.hits.map((hit) => Number(hit._id))
-    };
 }
 
 export default {
     INDEX,
-    TEXT_FIELDS,
-    DATE_FIELDS,
-    BOOLEAN_FIELDS,
+    INDEX_MAPPING,
+    ensureIndex,
     toDocument,
     upsert,
     remove,
     sync,
-    buildQuery,
     searchIds
-};
+}

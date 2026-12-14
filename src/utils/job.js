@@ -1,4 +1,5 @@
 import rabbit from '../database/connections/rabbit.js'
+import { jobsDispatched } from './metrics.js'
 
 export function createJob({ name, handle }) {
     if (!name || typeof name !== 'string') {
@@ -25,7 +26,11 @@ export function createJob({ name, handle }) {
         await rabbit.connect()
 
         try {
-            return await rabbit.publish(queue, { job: name, payload }, options)
+            const result = await rabbit.publish(queue, { job: name, payload }, options)
+
+            jobsDispatched.inc({ job: name })
+
+            return result
         } finally {
             if (!wasConnected) {
                 await rabbit.close()

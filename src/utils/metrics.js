@@ -33,3 +33,12 @@ export const cacheMisses = new Counter({
     labelNames: ['resource'],
     registers: [register]
 })
+
+// Jobs entregues ao RabbitMQ (incrementado no dispatch do createJob, depois do publish dar certo).
+// Só o nodeweb é coletado pelo Prometheus: dispatches do websocket e do reindex não aparecem aqui.
+export const jobsDispatched = new Counter({
+    name: 'jobs_dispatched_total',
+    help: 'Jobs publicados nas filas do RabbitMQ, por job',
+    labelNames: ['job'],
+    registers: [register]
+})

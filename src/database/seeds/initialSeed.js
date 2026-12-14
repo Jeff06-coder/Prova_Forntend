@@ -10,7 +10,7 @@ import { hashPassword } from '../../app/Services/PasswordService.js'
  * Seed inicial da Faculdade. Idempotente: rodar duas vezes não duplica nem quebra
  * (findOrCreate por e-mail/nome e ignoreDuplicates na pivô).
  *
- * Grava direto no banco: NÃO despacha o SyncUserElasticJob. O reindex do Passo 7 cobre o Elasticsearch.
+ * Grava direto no banco: NÃO despacha o SyncElasticJob. O reindex do Passo 7 cobre o Elasticsearch.
  */
 
 const PASSWORD = '123456'

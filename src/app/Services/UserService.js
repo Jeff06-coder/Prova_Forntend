@@ -3,7 +3,8 @@ import UserModel from '../Models/UserModel.js'
 import AddressModel from '../Models/AddressModel.js'
 import CourseModel from '../Models/CourseModel.js'
 import HttpError from '../Errors/HttpError.js'
-import SyncUserElasticJob from '../Jobs/SyncUserElasticJob.js'
+import SyncElasticJob from '../Jobs/SyncElasticJob.js'
+import UserElasticService from './UserElasticService.js'
 import ImageService from './ImageService.js'
 import CacheService, { USERS_LIST_PREFIX } from './CacheService.js'
 import { hashPassword } from './PasswordService.js'
@@ -26,6 +27,11 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const MIN_PASSWORD_LENGTH = 6
 
 const ELASTIC_QUEUE = 'sync-elastic'
+
+const MAX_SEARCH_LENGTH = 100
+
+/** O Elastic recusa from + size acima de 10000 (index.max_result_window) */
+const MAX_SEARCH_WINDOW = 10000
 
 function normalizeEmail(email) {
     return String(email).trim().toLowerCase()
@@ -127,9 +133,10 @@ async function ensureEmailIsFree(email, exceptUserId = null) {
  */
 async function dispatchElasticSync(userId) {
     try {
-        await SyncUserElasticJob.dispatch(ELASTIC_QUEUE, { id: userId })
+        // persistent: a mensagem sobrevive a um restart do RabbitMQ (a fila já é durable)
+        await SyncElasticJob.dispatch(ELASTIC_QUEUE, { id: userId }, { persistent: true })
     } catch (error) {
-        console.error(`Falha ao despachar SyncUserElasticJob do usuário ${userId}:`, error.message)
+        console.error(`Falha ao despachar SyncElasticJob do usuário ${userId}:`, error.message)
     }
 }
 
@@ -169,6 +176,40 @@ async function list({ page, limit }) {
             return buildPage({ page, limit, total: count, data: rows })
         }
     })
+}
+
+/**
+ * Busca textual (GET /search/users e, no Passo 9, a Tool do MCP).
+ * Etapa 1: o Elasticsearch decide quem aparece e em que ordem (relevância) e devolve só ids + total.
+ * Etapa 2: o Postgres completa os dados (WHERE id IN, sem password) e a lista é reordenada pelos ids.
+ * Usuário apagado no Postgres e ainda no índice simplesmente some da página.
+ */
+async function search(q, { page, limit }) {
+    const query = String(q ?? '').trim()
+
+    if (query === '') {
+        throw new HttpError(400, 'Informe o termo de busca (q)')
+    }
+
+    if (query.length > MAX_SEARCH_LENGTH) {
+        throw new HttpError(400, `O termo de busca (q) aceita até ${MAX_SEARCH_LENGTH} caracteres`)
+    }
+
+    if ((page - 1) * limit + limit > MAX_SEARCH_WINDOW) {
+        return buildPage({ page, limit, total: 0, data: [] })
+    }
+
+    const { total, ids } = await UserElasticService.searchIds(query, { page, limit })
+
+    if (ids.length === 0) {
+        return buildPage({ page, limit, total, data: [] })
+    }
+
+    const users = await UserModel.findAll({ where: { id: ids } })
+    const usersById = new Map(users.map((user) => [user.id, user]))
+    const data = ids.map((id) => usersById.get(id)).filter((user) => user !== undefined)
+
+    return buildPage({ page, limit, total, data })
 }
 
 /** O próprio usuário, com endereços e cursos (sem os dados da pivô) */
@@ -256,4 +297,4 @@ async function remove(userId) {
     await dispatchElasticSync(userId)
 }
 
-export default { list, findMe, create, update, remove, invalidateUsersList }
+export default { list, search, findMe, create, update, remove, invalidateUsersList }

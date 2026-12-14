@@ -28,7 +28,7 @@ export default (() => {
 
     // Conecta só no primeiro uso (importar o módulo não derruba o processo se o Redis estiver fora).
     // Uma conexão por processo: quem chegar depois reaproveita a mesma promessa; se falhar, tenta de novo.
-    // Objeto de estado (const) em vez de "let": a promessa memorizada é trocada aqui dentro.
+    // Objeto de estado (const): a promessa memorizada é trocada aqui dentro.
     const state = { connecting: null }
 
     const connect = () => {
@@ -57,7 +57,7 @@ export default (() => {
     }
 
     /**
-     * Varre as chaves que casam com o padrão usando SCAN (nunca KEYS, que trava o Redis inteiro).
+     * Varre as chaves que casam com o padrão usando SCAN (nunca o comando que lista tudo de uma vez, que trava o Redis inteiro).
      * Versão instalada: redis / @redis/client 6.3.1. Do node-redis 5 em diante, cada volta do
      * scanIterator é um ARRAY de chaves (no 4 era uma chave por volta): normalizamos os dois casos.
      */

@@ -7,8 +7,8 @@ import CONSTANTS from '../../bootstrap/config.js'
  * Popula o banco com dados de exemplo (idempotente).
  *
  * O seed grava SÓ no Postgres. Command nunca escreve no índice do Elasticsearch: quem escreve
- * é exclusivamente o SyncUserElasticJob (fila sync-elastic, no worker). O índice é populado depois
- * pelo comando reindex (Passo 7), que despacha um SyncUserElasticJob por usuário.
+ * é exclusivamente o SyncElasticJob (fila sync-elastic, no worker). O índice é populado depois
+ * pelo comando reindex (Passo 7), que despacha um SyncElasticJob por usuário.
  */
 export default {
     name: 'seed',
