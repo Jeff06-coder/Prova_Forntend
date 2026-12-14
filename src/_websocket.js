@@ -5,6 +5,10 @@ import { fileURLToPath } from 'node:url'
 import { Server } from 'socket.io'
 import loadEvents from './utils/loadEvents.js'
 import { createPresence } from './utils/presence.js'
+import { roomName } from './utils/chatRoom.js'
+import { authenticateCookieHeader } from './app/Services/AuthService.js'
+import { parseRoomId } from './app/Services/ChatService.js'
+import HttpError from './app/Errors/HttpError.js'
 import rabbit from './database/connections/rabbit.js'
 import bootstrap from './bootstrap/app.js'
 
@@ -41,14 +45,33 @@ await rabbit.connect()
 // O Event só enxerga "notify": o exchange fica preso aqui, na hora de montar
 const notify = (event, payload) => rabbit.notify(exchange, event, payload)
 
-// Quem está online: cada réplica só conhece os sockets dela, então a lista circula pelo exchange
+// Quem está online em cada sala: cada réplica só conhece os sockets dela, então a lista circula pelo exchange
 const presence = createPresence({ io, notify })
 
-io.on('connection', (socket) => {
-    console.log(`Cliente conectado: ${socket.id}`)
+/**
+ * Handshake: só conecta quem tem o cookie auth_token válido (o navegador manda o cookie no upgrade,
+ * mesma origem). userId e nome saem do TOKEN (uma consulta por conexão) e ficam em socket.data:
+ * os Events nunca leem quem é o autor do payload.
+ */
+io.use(async (socket, next) => {
+    try {
+        const user = await authenticateCookieHeader(socket.handshake.headers.cookie)
 
-    // Quem entra já recebe a lista de quem está online
-    socket.emit('presence:list', presence.list())
+        socket.data.userId = user.id
+        socket.data.name = user.name
+
+        return next()
+    } catch (error) {
+        if (!(error instanceof HttpError)) {
+            console.error('Erro no handshake do websocket:', error)
+        }
+
+        return next(new Error('unauthorized'))
+    }
+})
+
+io.on('connection', (socket) => {
+    console.log(`Cliente conectado: ${socket.id} (usuário ${socket.data.userId})`)
 
     for (const event of Object.values(events)) {
         socket.on(event.name, (payload) => {
@@ -64,15 +87,23 @@ io.on('connection', (socket) => {
     })
 })
 
-// Volta do exchange: cria a fila dinâmica DESTE servidor e entrega aos SEUS clients conectados
+// Volta do exchange: cria a fila dinâmica DESTE servidor e entrega aos SEUS clients DA SALA do evento
 await rabbit.subscribe(exchange, (event, payload) => {
-    // A lista de presença das réplicas é só informação de conexão: não vai direto para a tela
+    // A presença das réplicas é só informação de conexão: vira chat:online dentro do presence
     if (event === 'presence:instance') {
         presence.receive(payload)
         return
     }
 
-    io.emit(event, payload)
+    const roomId = parseRoomId(payload?.roomId)
+
+    // Nada de io.emit global: evento sem sala válida é descartado
+    if (!roomId) {
+        console.warn(`Evento ${event} sem roomId válido descartado`)
+        return
+    }
+
+    io.to(roomName(roomId)).emit(event, payload)
 })
 
 const shutdown = async () => {

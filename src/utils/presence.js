@@ -1,94 +1,56 @@
 import { randomUUID } from 'node:crypto'
-import fs from 'node:fs'
+import { roomName } from './chatRoom.js'
 
 const HEARTBEAT_MS = 5000
 const EXPIRES_MS = 15000
 
-/** IPv4 "limpo": tira o embrulho IPv4-mapeado (::ffff:1.2.3.4) e troca o ::1 do localhost por 127.0.0.1. */
-export function normalizeIp(ip) {
-    const value = String(ip ?? '').trim()
-
-    if (value.startsWith('::ffff:')) {
-        return value.slice(7)
-    }
-
-    if (value === '::1') {
-        return '127.0.0.1'
-    }
-
-    return value
-}
-
-const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/
-
 /**
- * Gateway da rede do Docker (o computador que roda o Docker, visto de dentro do container): quem conecta
- * DO PRÓPRIO computador chega ao nginx por ele, e o nginx só enxerga esse IP (ex.: 172.18.0.1).
- * Lê a rota padrão do container em /proc/net/route (Linux); fora do Linux devolve null.
- */
-function dockerGateway() {
-    try {
-        const lines = fs.readFileSync('/proc/net/route', 'utf8').split('\n').slice(1)
-
-        for (const line of lines) {
-            const [, destination, gateway] = line.split('\t')
-
-            if (destination === '00000000' && gateway) {
-                return gateway.match(/../g).reverse().map((hex) => parseInt(hex, 16)).join('.')
-            }
-        }
-    } catch {
-        return null
-    }
-
-    return null
-}
-
-const GATEWAY = dockerGateway()
-
-/**
- * IP de quem conectou. Atrás do nginx, o X-Real-IP (o $remote_addr que o PRÓPRIO nginx viu) é o confiável: o
- * X-Forwarded-For pode vir com um IP inventado pelo client. Sem proxy, vale o endereço do socket.
- * Outro computador da rede: o IP real dele. O próprio computador do Docker chega pelo gateway: nesse caso o
- * IP certo é o do PC na rede, que vem do host digitado no navegador (http://192.168.1.171:8080) ou do
- * HOST_LAN_IP do .env (para quem entra por localhost).
- */
-export function ipOf(socket, gateway = GATEWAY) {
-    const headers = socket.handshake.headers
-    const forwarded = String(headers['x-forwarded-for'] ?? '').split(',')[0]
-    const ip = normalizeIp(headers['x-real-ip'] || forwarded || socket.handshake.address)
-
-    if (!gateway || ip !== gateway) {
-        return ip
-    }
-
-    const host = String(headers.host ?? '').split(':')[0]
-
-    if (IPV4.test(host) && host !== '127.0.0.1') {
-        return host
-    }
-
-    return process.env.HOST_LAN_IP || ip
-}
-
-/**
- * Presença (quem está online) COMPARTILHADA entre as réplicas do websocket.
- * Cada réplica só conhece os sockets dela: então publica a lista local no exchange (presence:instance) e guarda
- * a lista das outras. A lista final é a união de todas. Uma réplica que cai some sozinha: sem batimento por 15 s,
- * a lista dela expira. Quem só distribui eventos continua só distribuindo: aqui é só informação de conexão.
+ * Presença POR SALA (quem está online em cada curso), compartilhada entre as réplicas do websocket.
+ *
+ * Cada réplica só conhece os sockets dela: publica no exchange (presence:instance) o mapa
+ * { instance, rooms: { [roomId]: { userId, name }[] } } montado dos seus sockets que entraram numa sala,
+ * e guarda o mapa das outras. A lista de uma sala é a união de todas as réplicas, SEM duplicar usuário
+ * (o mesmo aluno com duas abas aparece uma vez). Réplica sem batimento por 15 s expira sozinha.
+ *
+ * Quando a lista de uma sala muda (inclusive quando fica vazia), cada réplica faz
+ * io.to('course:<id>').emit('chat:online', ...): entrega só aos SEUS sockets daquela sala.
  */
 export function createPresence({ io, notify }) {
     const instanceId = randomUUID()
     const byInstance = new Map()
-    let lastSent = ''
+    const lastSentByRoom = new Map()
 
-    const localUsers = () => [...io.sockets.sockets.values()]
-        .filter((socket) => socket.data.name)
-        .map((socket) => ({ id: socket.id, name: socket.data.name, ip: ipOf(socket) }))
+    /** Mapa desta réplica, lido AO VIVO dos sockets conectados: { [roomId]: { userId, name }[] } */
+    const localRooms = () => {
+        const rooms = {}
 
-    const list = () => {
+        for (const socket of io.sockets.sockets.values()) {
+            const roomId = socket.data.roomId
+
+            if (!roomId) {
+                continue
+            }
+
+            rooms[roomId] = [...(rooms[roomId] ?? []), { userId: socket.data.userId, name: socket.data.name }]
+        }
+
+        return rooms
+    }
+
+    /** Junta todas as réplicas (a nossa ao vivo, as outras pelo último batimento): roomId → usuários sem repetir */
+    const mergedRooms = () => {
         const now = Date.now()
-        const users = []
+        const usersByRoom = new Map()
+
+        const add = (rooms) => {
+            for (const [roomKey, users] of Object.entries(rooms)) {
+                const roomId = Number(roomKey)
+                const usersById = usersByRoom.get(roomId) ?? new Map()
+
+                users.forEach((user) => usersById.set(user.userId, user))
+                usersByRoom.set(roomId, usersById)
+            }
+        }
 
         for (const [id, entry] of byInstance) {
             if (now - entry.seenAt > EXPIRES_MS) {
@@ -96,37 +58,65 @@ export function createPresence({ io, notify }) {
                 continue
             }
 
-            users.push(...entry.users)
+            if (id === instanceId) {
+                continue
+            }
+
+            add(entry.rooms)
         }
 
-        return users
+        add(localRooms())
+
+        return new Map([...usersByRoom].map(([roomId, usersById]) => [
+            roomId,
+            [...usersById.values()].sort((first, second) => first.userId - second.userId)
+        ]))
     }
 
-    // Só avisa os clients quando a lista mudou de verdade (o batimento repete a mesma lista)
-    const broadcastIfChanged = () => {
-        const users = list()
-        const json = JSON.stringify(users)
+    const listRoom = (roomId) => mergedRooms().get(roomId) ?? []
 
-        if (json === lastSent) {
+    /** Avisa só as salas cuja lista mudou desde o último envio (o batimento repete a mesma lista) */
+    const broadcastChanged = () => {
+        const rooms = mergedRooms()
+        const roomIds = new Set([...rooms.keys(), ...lastSentByRoom.keys()])
+
+        for (const roomId of roomIds) {
+            const users = rooms.get(roomId) ?? []
+            const json = JSON.stringify(users)
+
+            if (lastSentByRoom.get(roomId) === json) {
+                continue
+            }
+
+            io.to(roomName(roomId)).emit('chat:online', { roomId, users })
+
+            if (users.length === 0) {
+                lastSentByRoom.delete(roomId)
+                continue
+            }
+
+            lastSentByRoom.set(roomId, json)
+        }
+    }
+
+    const publish = () => notify('presence:instance', { instance: instanceId, rooms: localRooms() })
+
+    // Chegou o mapa de uma réplica (inclusive o nosso, que volta pelo exchange)
+    const receive = (payload) => {
+        const isValid = payload && typeof payload.instance === 'string' && payload.rooms && typeof payload.rooms === 'object'
+
+        if (!isValid) {
             return
         }
 
-        lastSent = json
-        io.emit('presence:list', users)
-    }
-
-    const publish = () => notify('presence:instance', { instance: instanceId, users: localUsers() })
-
-    // Chegou a lista de uma réplica (inclusive a nossa, que volta pelo exchange)
-    const receive = (payload) => {
-        byInstance.set(payload.instance, { users: payload.users, seenAt: Date.now() })
-        broadcastIfChanged()
+        byInstance.set(payload.instance, { rooms: payload.rooms, seenAt: Date.now() })
+        broadcastChanged()
     }
 
     setInterval(() => {
         publish().catch((error) => console.error('Erro ao publicar a presença:', error))
-        broadcastIfChanged()
+        broadcastChanged()
     }, HEARTBEAT_MS)
 
-    return { publish, receive, list }
+    return { publish, receive, listRoom }
 }

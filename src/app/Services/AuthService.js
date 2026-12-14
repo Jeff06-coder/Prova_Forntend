@@ -2,6 +2,8 @@ import jwt from 'jsonwebtoken'
 import UserModel from '../Models/UserModel.js'
 import HttpError from '../Errors/HttpError.js'
 import { comparePassword } from './PasswordService.js'
+import UserService from './UserService.js'
+import { parseCookies } from '../../utils/cookies.js'
 
 /**
  * Autenticação por cookie.
@@ -53,7 +55,7 @@ export function signToken(userId) {
 /**
  * Confere assinatura e validade do JWT e devolve { id }.
  * Lança o erro do jsonwebtoken (TokenExpiredError / JsonWebTokenError): quem chama decide a resposta.
- * Usado pelo AuthMiddleware, pelos RedirectIf* das Views e, no Passo 8, pelo websocket.
+ * Usado pelo AuthMiddleware, pelos RedirectIf* das Views e pelo websocket (authenticateCookieHeader).
  */
 export function verifyToken(token) {
     const payload = jwt.verify(token, process.env.JWT_SECRET)
@@ -64,6 +66,35 @@ export function verifyToken(token) {
     }
 
     return { id }
+}
+
+/**
+ * Autenticação do websocket (handshake do Socket.IO): lê o auth_token do cabeçalho Cookie, confere o JWT
+ * e busca o nome UMA vez por conexão. Devolve { id, name } ou lança HttpError(401).
+ * Usuário apagado depois de logar = recusa. userId e nome NUNCA vêm do payload do cliente.
+ */
+export async function authenticateCookieHeader(cookieHeader) {
+    const token = parseCookies(cookieHeader)[AUTH_COOKIE_NAME]
+
+    if (!token) {
+        throw new HttpError(401, 'Token ausente')
+    }
+
+    const id = (() => {
+        try {
+            return verifyToken(token).id
+        } catch (error) {
+            throw new HttpError(401, error.name === 'TokenExpiredError' ? 'Token expirado' : 'Token inválido')
+        }
+    })()
+
+    const user = await UserService.findPublicById(id)
+
+    if (!user) {
+        throw new HttpError(401, 'Usuário não encontrado')
+    }
+
+    return user
 }
 
 /**
@@ -95,5 +126,6 @@ export default {
     getClearAuthCookieOptions,
     signToken,
     verifyToken,
+    authenticateCookieHeader,
     login
 }

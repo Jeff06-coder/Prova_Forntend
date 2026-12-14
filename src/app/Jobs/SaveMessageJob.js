@@ -3,10 +3,10 @@ import MessageService from '../Services/MessageService.js'
 
 /**
  * Fila save-message. O websocket só distribui a mensagem e entrega este job a um worker,
- * que grava no Postgres fora do túnel. Payload: { courseId, userId, text }.
+ * que grava no Postgres fora do túnel. Payload: { courseId, userId, text } (o ChatMessageEvent já validou).
  *
- * Até o Passo 8 o ChatMessageEvent ainda manda o formato antigo ({ ip, name, message, sentAt }):
- * nesse caso só avisa e retorna. Lançar erro devolveria a mensagem para a fila em loop.
+ * Payload inválido (ex.: formato antigo { ip, name, message }) só avisa e retorna:
+ * lançar erro não ajudaria, a mensagem nunca vai ficar válida.
  */
 export default createJob({
     name: 'SaveMessageJob',
@@ -18,7 +18,7 @@ export default createJob({
         const hasValidPayload = Number.isInteger(courseId) && courseId > 0 && Number.isInteger(userId) && userId > 0 && text !== ''
 
         if (!hasValidPayload) {
-            console.warn('SaveMessageJob: payload sem courseId, userId e text; mensagem ignorada (o chat por curso entra no Passo 8)')
+            console.warn('SaveMessageJob: payload sem courseId, userId e text; mensagem ignorada')
             return
         }
 

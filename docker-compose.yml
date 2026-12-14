@@ -140,7 +140,10 @@ services:
       - nodemodules-volume:/app/node_modules
     depends_on:
       - rabbitmq-container
+      - postgres-container   # o chat:join confere a matrícula e o handshake busca o nome do usuário
     environment:
+      POSTGRES_HOST: postgres_host
+      POSTGRES_PORT: 5432
       RABBITMQ_HOST: rabbitmq_host
       RABBITMQ_PORT: 5672
     restart: unless-stopped

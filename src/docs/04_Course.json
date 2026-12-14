@@ -91,6 +91,36 @@
                         "type": "string"
                     }
                 }
+            },
+            "ChatMessage": {
+                "type": "object",
+                "description": "Mesmo formato do evento chat:message do websocket (no tempo real o id vem null)",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "roomId": {
+                        "type": "integer",
+                        "description": "Id do curso (sala)"
+                    },
+                    "userId": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Nome do autor"
+                    },
+                    "text": {
+                        "type": "string",
+                        "maxLength": 500
+                    },
+                    "sentAt": {
+                        "type": "integer",
+                        "description": "Epoch em milissegundos"
+                    }
+                }
             }
         }
     },
@@ -374,6 +404,83 @@
                     },
                     "401": {
                         "description": "Sem cookie, token inválido ou expirado (\"Token ausente\" | \"Token inválido\" | \"Token expirado\")",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Curso não encontrado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/courses/{id}/messages": {
+            "get": {
+                "summary": "Histórico do chat do curso (sala): as 50 últimas, em ordem cronológica",
+                "description": "Só para quem está matriculado no curso. A tela chama ao entrar na sala e depois segue pelo websocket (`chat:message`), no mesmo formato. Nunca traz password: só `name` do autor.",
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Mensagens, mais antiga primeiro",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ChatMessage"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "id não é inteiro positivo",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Sem cookie, token inválido ou expirado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Você não está matriculado neste curso",
                         "content": {
                             "application/json": {
                                 "schema": {

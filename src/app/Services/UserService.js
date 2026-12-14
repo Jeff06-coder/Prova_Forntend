@@ -212,6 +212,17 @@ async function search(q, { page, limit }) {
     return buildPage({ page, limit, total, data })
 }
 
+/** Só { id, name } do usuário, em objeto puro, ou null (handshake do websocket) */
+async function findPublicById(id) {
+    const user = await UserModel.findByPk(id, { attributes: ['id', 'name'] })
+
+    if (!user) {
+        return null
+    }
+
+    return { id: user.id, name: user.name }
+}
+
 /** O próprio usuário, com endereços e cursos (sem os dados da pivô) */
 async function findMe(userId) {
     const user = await UserModel.findByPk(userId, {
@@ -297,4 +308,4 @@ async function remove(userId) {
     await dispatchElasticSync(userId)
 }
 
-export default { list, search, findMe, create, update, remove, invalidateUsersList }
+export default { list, search, findPublicById, findMe, create, update, remove, invalidateUsersList }
