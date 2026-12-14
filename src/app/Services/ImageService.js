@@ -3,6 +3,7 @@ import path from 'node:path'
 import CONSTANTS from '../../bootstrap/config.js'
 import UserModel from '../Models/UserModel.js'
 import HttpError from '../Errors/HttpError.js'
+import CacheService, { USERS_LIST_PREFIX } from './CacheService.js'
 
 /**
  * Foto do usuário: o arquivo fica em storage/users (fora do public, nunca servido como estático)
@@ -51,6 +52,8 @@ async function save(userId, file) {
     user.picture = fileName
     await user.save()
 
+    // picture aparece na listagem de usuários: invalida o cache depois de gravar
+    await CacheService.invalidatePrefix(USERS_LIST_PREFIX)
     await deleteFileIfExists(previousPicture)
 
     return user
@@ -87,6 +90,8 @@ async function remove(userId) {
 
     user.picture = null
     await user.save()
+
+    await CacheService.invalidatePrefix(USERS_LIST_PREFIX)
 }
 
 export default { USERS_STORAGE_DIR, save, getPath, remove }

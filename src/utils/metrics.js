@@ -19,10 +19,17 @@ export const httpDuration = new Histogram({
     registers: [register]
 })
 
-// Acertos (hit) e erros (miss) do cache do relatório
-export const cacheRequests = new Counter({
-    name: 'cache_requests_total',
-    help: 'Consultas ao cache do relatório, por resultado (hit ou miss)',
-    labelNames: ['result'],
+// Cache-aside (CacheService): acertos e faltas por recurso (users, courses)
+export const cacheHits = new Counter({
+    name: 'cache_hits_total',
+    help: 'Leituras servidas pelo cache Redis (HIT), por recurso',
+    labelNames: ['resource'],
+    registers: [register]
+})
+
+export const cacheMisses = new Counter({
+    name: 'cache_misses_total',
+    help: 'Leituras que foram ao Postgres (MISS ou Redis fora do ar), por recurso',
+    labelNames: ['resource'],
     registers: [register]
 })

@@ -5,6 +5,7 @@ import CourseModel from '../Models/CourseModel.js'
 import HttpError from '../Errors/HttpError.js'
 import SyncUserElasticJob from '../Jobs/SyncUserElasticJob.js'
 import ImageService from './ImageService.js'
+import CacheService, { USERS_LIST_PREFIX } from './CacheService.js'
 import { hashPassword } from './PasswordService.js'
 import { buildPage } from '../../utils/pagination.js'
 import { pickFields, isRequiredText } from '../../utils/fields.js'
@@ -142,15 +143,32 @@ async function findUserOrFail(userId) {
     return user
 }
 
-/** Listagem paginada (id ASC). Isolada: é aqui que o cache-aside do Passo 6 encaixa. */
-async function list({ page, limit }) {
-    const { rows, count } = await UserModel.findAndCountAll({
-        order: [['id', 'ASC']],
-        limit,
-        offset: (page - 1) * limit
-    })
+/**
+ * Invalida todas as páginas da listagem de usuários (users:list:*). Chamada DEPOIS de gravar no Postgres
+ * por create/update/remove daqui e pelo ImageService (a foto muda picture, que aparece na listagem).
+ */
+export async function invalidateUsersList() {
+    return CacheService.invalidatePrefix(USERS_LIST_PREFIX)
+}
 
-    return buildPage({ page, limit, total: count, data: rows })
+/**
+ * Listagem paginada (id ASC) com cache-aside: devolve { value, isHit }.
+ * page e limit já chegam sanitizados pelo parsePagination, então a chave não explode em variações.
+ */
+async function list({ page, limit }) {
+    return CacheService.remember({
+        resource: 'users',
+        key: `${USERS_LIST_PREFIX}page=${page}:limit=${limit}`,
+        loader: async () => {
+            const { rows, count } = await UserModel.findAndCountAll({
+                order: [['id', 'ASC']],
+                limit,
+                offset: (page - 1) * limit
+            })
+
+            return buildPage({ page, limit, total: count, data: rows })
+        }
+    })
 }
 
 /** O próprio usuário, com endereços e cursos (sem os dados da pivô) */
@@ -189,6 +207,7 @@ async function create(data) {
 
     const user = await UserModel.create(values)
 
+    await invalidateUsersList()
     await dispatchElasticSync(user.id)
 
     return user
@@ -218,6 +237,7 @@ async function update(userId, data) {
     user.set(values)
     await user.save()
 
+    await invalidateUsersList()
     await dispatchElasticSync(user.id)
 
     return user
@@ -230,8 +250,10 @@ async function remove(userId) {
     await ImageService.remove(userId)
     await user.destroy()
 
+    await invalidateUsersList()
+
     // O Job não acha mais o usuário no Postgres e remove o documento do Elasticsearch
     await dispatchElasticSync(userId)
 }
 
-export default { list, findMe, create, update, remove }
+export default { list, findMe, create, update, remove, invalidateUsersList }

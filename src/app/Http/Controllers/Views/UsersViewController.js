@@ -17,10 +17,8 @@ export default async function UsersViewController(request, response) {
         return response.redirect("/login");
     }
 
-    const page = await UserService.list({ page: 1, limit: LIMIT });
-
-    // JSON → objeto simples: o EJS faz JSON.stringify no data-initial-users
-    const initialUsers = JSON.parse(JSON.stringify(page));
+    // O list já devolve objeto simples ({ value, isHit } do cache): o EJS faz JSON.stringify no data-initial-users
+    const { value: initialUsers } = await UserService.list({ page: 1, limit: LIMIT });
 
     return response.status(200).render("users", { user, initialUsers });
 }
