@@ -170,9 +170,15 @@ services:
       - nodemodules-volume:/app/node_modules
     depends_on:
       - postgres-container
+      - elasticsearch-container   # buscar_usuarios (UserService.search)
+      - redis-container           # listar_usuarios e listar_cursos passam pelo cache dos Services
     environment:
       POSTGRES_HOST: postgres_host
       POSTGRES_PORT: 5432
+      ELASTIC_HOST: elasticsearch_host
+      ELASTIC_PORT: 9200
+      REDIS_HOST: redis_host
+      REDIS_PORT: 6379
     ports:
       - "${MCP_PORT:-3003}:3003"   # o harness (Claude, Cursor...) conecta em http://localhost:3003/mcp
     restart: unless-stopped
