@@ -8,7 +8,7 @@ Backend em Node/Express com cookie `auth_token` (JWT), Postgres, Redis (cache da
 
 | Nome | RA | GitHub | O que fez |
 |---|---|---|---|
-| `<NOME>` | `<RA>` | `<GITHUB>` | `<TAREFAS>` |
+| Jefferson Camargo Coelho | 6325120 | Jeff06-coder | Desenvolvimento Geral |
 | `<NOME>` | `<RA>` | `<GITHUB>` | `<TAREFAS>` |
 | `<NOME>` | `<RA>` | `<GITHUB>` | `<TAREFAS>` |
 
