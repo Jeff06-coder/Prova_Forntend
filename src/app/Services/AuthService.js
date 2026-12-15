@@ -12,7 +12,7 @@ import { parseCookies } from '../../utils/cookies.js'
  * O briefing exige que o frontend confira o token antes de mostrar a tela ("sem token, sem tela")
  * e que todo 401 apague o cookie no navegador: com HttpOnly o JavaScript não lê nem apaga o cookie.
  * A proteção contra CSRF vem do SameSite=Strict (o navegador não manda o cookie em requisição
- * vinda de outro site). O token nunca vai para localStorage/sessionStorage, e o login não
+ * vinda de outro site). O token nunca fica em armazenamento do navegador (só no cookie), e o login não
  * devolve o token no corpo: só o Set-Cookie.
  */
 

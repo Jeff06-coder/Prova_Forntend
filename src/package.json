@@ -1,5 +1,5 @@
 {
-  "name": "unifaat-2026-frontend-bim01",
+  "name": "faculdade-prova2-frontend",
   "version": "1.0.0",
   "scripts": {
     "start": "node _web.js",
@@ -7,7 +7,7 @@
     "typecheck": "tsc --noEmit"
   },
   "type": "module",
-  "author": "Luan Tavares",
+  "author": "Grupo Faculdade - UNIFAAT",
   "license": "ISC",
   "description": "",
   "dependencies": {
