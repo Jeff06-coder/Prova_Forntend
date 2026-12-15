@@ -28,7 +28,7 @@ export function createJob({ name, handle }) {
         try {
             const result = await rabbit.publish(queue, { job: name, payload }, options)
 
-            jobsDispatched.inc({ job: name })
+            jobsDispatched.inc({ job_name: name })
 
             return result
         } finally {

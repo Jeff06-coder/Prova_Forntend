@@ -36,9 +36,11 @@ export const cacheMisses = new Counter({
 
 // Jobs entregues ao RabbitMQ (incrementado no dispatch do createJob, depois do publish dar certo).
 // Só o nodeweb é coletado pelo Prometheus: dispatches do websocket e do reindex não aparecem aqui.
+// O label é job_name, e não job: "job" é reservado pelo Prometheus (job_name do scrape, "nodeweb") e, na
+// coleta, o da aplicação seria renomeado para exported_job; um "sum by (job)" mostraria só "nodeweb".
 export const jobsDispatched = new Counter({
     name: 'jobs_dispatched_total',
     help: 'Jobs publicados nas filas do RabbitMQ, por job',
-    labelNames: ['job'],
+    labelNames: ['job_name'],
     registers: [register]
 })

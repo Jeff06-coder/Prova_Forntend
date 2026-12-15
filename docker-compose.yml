@@ -324,6 +324,8 @@ services:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
+      # Depois do login, abre direto o painel provisionado
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/faculdade-observabilidade.json
       # O datasource do Postgres lê estas variáveis (provisioning interpola $VAR)
       POSTGRES_HOST: postgres_host
       POSTGRES_PORT: 5432
