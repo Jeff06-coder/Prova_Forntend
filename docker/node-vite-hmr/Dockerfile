@@ -14,7 +14,7 @@ RUN npm install && npm install -g vite
 
 # Expõe a porta usada pelo Express (ajuste conforme necessário)
 # Foi comentado pois foi exposto no docker compose
-EXPOSE 5173
+EXPOSE 5172
 
 # Comando padrão ao iniciar o container
 ENTRYPOINT ["vite"]

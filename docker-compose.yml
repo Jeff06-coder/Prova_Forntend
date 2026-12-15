@@ -10,7 +10,6 @@ services:
       - .env.docker
     volumes:
       - ./src:/app
-      - public-volume:/app/public:ro   # só lê o manifest do Vite (as Views EJS usam o helper vite())
       - nodemodules-volume:/app/node_modules
     depends_on:
       - postgres-container

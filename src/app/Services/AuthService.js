@@ -55,7 +55,7 @@ export function signToken(userId) {
 /**
  * Confere assinatura e validade do JWT e devolve { id }.
  * Lança o erro do jsonwebtoken (TokenExpiredError / JsonWebTokenError): quem chama decide a resposta.
- * Usado pelo AuthMiddleware, pelos RedirectIf* das Views e pelo websocket (authenticateCookieHeader).
+ * Usado pelo AuthMiddleware e pelo websocket (authenticateCookieHeader).
  */
 export function verifyToken(token) {
     const payload = jwt.verify(token, process.env.JWT_SECRET)

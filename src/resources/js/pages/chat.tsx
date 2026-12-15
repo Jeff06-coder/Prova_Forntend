@@ -1,5 +1,9 @@
-import { createRoot } from "react-dom/client"
 import { ChatApp } from "../components/ChatApp"
+import { Page } from "../components/Page"
+import { mountPage } from "../utils/mountPage"
 
-// A View (resources/views/chat.ejs) entrega o #root; a sala (curso) é escolhida dentro do componente.
-createRoot(document.getElementById("root")!).render(<ChatApp />)
+mountPage(
+    <Page active="chat" title="Chat do curso">
+        {() => <ChatApp />}
+    </Page>
+)

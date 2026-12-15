@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "scripts": {
     "start": "node _web.js",
-    "dev": "./node_modules/.bin/nodemon _web.js"
+    "dev": "./node_modules/.bin/nodemon _web.js",
+    "typecheck": "tsc --noEmit"
   },
   "type": "module",
   "author": "Luan Tavares",
@@ -18,9 +19,7 @@
     "bootstrap": "^5.3.8",
     "chalk": "^5.6.2",
     "commander": "^15.0.0",
-    "cookie-parser": "^1.4.7",
     "dotenv": "^17.4.2",
-    "ejs": "^7.0.1",
     "express": "^5.2.1",
     "express-fileupload": "^1.5.2",
     "jsonwebtoken": "^9.0.3",

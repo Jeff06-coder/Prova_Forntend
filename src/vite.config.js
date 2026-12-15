@@ -1,63 +1,58 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import path from 'node:path'
 import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-// 404.html e img/ ficam soltos na raiz de resources/,
-// não numa pasta public/ — então o mecanismo padrão de
-// "publicDir" do Vite não os copia sozinho. Esse plugin copia esses caminhos
-// específicos pra dentro do outDir a cada build (inclusive em --watch).
-function copyStaticAssets(root, outDir, items) {
-    return {
-        name: 'copy-static-assets',
-        closeBundle() {
-            const resolvedRoot = path.resolve(__dirname, root)
-            const resolvedOutDir = path.resolve(resolvedRoot, outDir)
-            for (const item of items) {
-                fs.cpSync(
-                    path.join(resolvedRoot, item),
-                    path.join(resolvedOutDir, item),
-                    { recursive: true }
-                )
-            }
-        }
+const projectDir = path.dirname(fileURLToPath(import.meta.url))
+const resourcesDir = path.join(projectDir, 'resources')
+const publicDir = path.join(projectDir, 'public')
+
+/** Uma entrada por view: /users no navegador é o users.html daqui */
+const PAGES = ['login', 'users', 'profile', 'picture', 'addresses', 'courses', 'enrollment', 'search', 'chat']
+
+/** Soltos em resources/ (nenhuma página os importa): copiados para o public/ a cada build */
+const STATIC_ASSETS = ['404.html', 'img']
+
+const copyStaticAssets = () => ({
+    name: 'copy-static-assets',
+    apply: 'build',
+    closeBundle: () => {
+        STATIC_ASSETS.forEach((item) => {
+            fs.cpSync(path.join(resourcesDir, item), path.join(publicDir, item), { recursive: true })
+        })
     }
-}
+})
 
+/**
+ * Config única dos dois modos, cada um no seu container:
+ * - nodevitecompiler: vite build --watch (escreve o public-volume, que o Nginx serve);
+ * - nodevitehmr: servidor de desenvolvimento (http://localhost:5172), com proxy para a API e o websocket.
+ */
 export default defineConfig({
     root: 'resources',
-    plugins: [
-        react(),
-        copyStaticAssets('resources', '../public', ['404.html', 'img'])
-    ],
+    plugins: [react(), copyStaticAssets()],
     server: {
-        open: (process.env.IS_DOCKER !== "true"),
-        hmr: true,
         host: true,
-        port: (process.env.IS_DOCKER == "true") ? 5172 : 5173,
-    },
-    resolve: {
-        alias: {
-            '@fa': path.resolve(__dirname, 'node_modules/@fortawesome/fontawesome-free')
-        },
+        port: 5172,
+        strictPort: true,
+        proxy: {
+            '/api': {
+                target: 'http://nodeweb_host:3000',
+                rewrite: (url) => url.replace(/^\/api/, '')
+            },
+            '/socket.io': { target: 'http://nodewebsocket_host:3001', ws: true }
+        }
     },
     build: {
         outDir: '../public',
         emptyOutDir: true,
-        manifest: true,
         rollupOptions: {
-            input: [
-                // Entradas avulsas, usadas pelas Views (EJS) via helper vite()
-                "./resources/css/app.css",
-                "./resources/js/app.ts",
-                "./resources/js/pages/login.tsx",
-                "./resources/js/pages/users.tsx",
-                "./resources/js/pages/chat.tsx"
-            ],
+            input: Object.fromEntries(PAGES.map((page) => [page, path.join(resourcesDir, `${page}.html`)])),
             output: {
                 assetFileNames: 'src/[name].[hash][extname]',
                 entryFileNames: 'src/[name].[hash].js',
-                chunkFileNames: 'src/[name].[hash].js',
+                chunkFileNames: 'src/[name].[hash].js'
             }
         }
     }

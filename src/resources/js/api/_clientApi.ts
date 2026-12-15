@@ -1,24 +1,20 @@
-import axios, { AxiosError } from "axios";
+import axios, { AxiosError } from "axios"
+import { clearAuthCookie } from "../utils/authCookie"
+import { goToLogin } from "../utils/navigation"
 
-/**
- * Cliente HTTP da API. Tudo vai para /api/... (o Nginx remove o prefixo e repassa ao Node).
- * Autenticação só pelo cookie auth_token, gravado pelo servidor (SameSite=Strict):
- * nenhum cabeçalho de autenticação, nada em localStorage/sessionStorage.
- */
-const apiClient = axios.create({
-  baseURL: "/api",
-  withCredentials: true, // Envia o cookie auth_token
-});
+/** Único cliente HTTP: /api (o Nginx tira o prefixo) e o cookie auth_token vai sozinho */
+const clientApi = axios.create({ baseURL: "/api", withCredentials: true })
 
-// Todo 401 apaga o cookie no navegador (sessão inválida ou expirada): o cookie não é HttpOnly justamente para isso
-apiClient.interceptors.response.use(undefined, (error: unknown) => {
-  const isUnauthorized = error instanceof AxiosError && error.response?.status === 401;
+// Todo 401 apaga o cookie e volta ao login (no próprio login, só apaga: quem mostra o erro é o formulário)
+clientApi.interceptors.response.use(undefined, (error: unknown) => {
+    const isUnauthorized = error instanceof AxiosError && error.response?.status === 401
 
-  if (isUnauthorized) {
-    document.cookie = "auth_token=; Path=/; Max-Age=0; SameSite=Strict";
-  }
+    if (isUnauthorized) {
+        clearAuthCookie()
+        goToLogin()
+    }
 
-  return Promise.reject(error);
-});
+    return Promise.reject(error)
+})
 
-export default apiClient;
+export default clientApi

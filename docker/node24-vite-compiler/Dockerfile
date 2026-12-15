@@ -7,7 +7,8 @@ WORKDIR /app
 # Copia arquivos necessários para instalar as dependencia node_modules EM TEMPO DE BUILD
 COPY src/package*.json ./
 COPY src/resources/ ./resources/
-COPY docker/node24-vite-compiler/vite.config.js ./
+# Config única (a mesma do HMR): o bloco server só vale para o servidor de desenvolvimento
+COPY src/vite.config.js ./
 
 # Instala dependências
 RUN npm install && npm install -g vite

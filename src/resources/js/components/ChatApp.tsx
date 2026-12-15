@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import type { FormEvent } from "react"
+import type { ChangeEvent, FormEvent } from "react"
 import { io } from "socket.io-client"
 import type { Socket } from "socket.io-client"
 import type { ChatError, ChatMessage, ChatOnline, ChatOnlineUser, ClientToServerEvents, ServerToClientEvents } from "../types/chat"
@@ -8,12 +8,11 @@ import type { ChatError, ChatMessage, ChatOnline, ChatOnlineUser, ClientToServer
 
 type ChatSocket = Socket<ServerToClientEvents, ClientToServerEvents>
 
-function formatTime(sentAt: number): string {
-    return new Date(sentAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
-}
+const formatTime = (sentAt: number): string =>
+    new Date(sentAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
 
 // O chat por curso: o túnel só abre com o cookie auth_token (login antes). Digita o id do curso e entra na sala.
-export function ChatApp() {
+export const ChatApp = () => {
     const [roomDraft, setRoomDraft] = useState("")
     const [roomId, setRoomId] = useState<number | null>(null)
     const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -30,24 +29,24 @@ export function ChatApp() {
             return
         }
 
-        const socket: ChatSocket = io({ transports: ["websocket"] })
+        const socket: ChatSocket = io({ transports: ["websocket"], withCredentials: true })
 
-        const aoConectar = () => {
+        const handleConnect = () => {
             setIsConnected(true)
             socket.emit("chat:join", { roomId })
         }
-        const aoDesconectar = () => setIsConnected(false)
-        const aoFalharConexao = () => setError("Não foi possível conectar: faça login antes de abrir o chat.")
-        const aoReceber = (message: ChatMessage) => setMessages(current => [...current, message])
-        const aoReceberOnline = (payload: ChatOnline) => setOnline(payload.users)
-        const aoReceberErro = (payload: ChatError) => setError(payload.message)
+        const handleDisconnect = () => setIsConnected(false)
+        const handleConnectError = () => setError("Não foi possível conectar: faça login antes de abrir o chat.")
+        const handleMessage = (message: ChatMessage) => setMessages(current => [...current, message])
+        const handleOnline = (payload: ChatOnline) => setOnline(payload.users)
+        const handleChatError = (payload: ChatError) => setError(payload.message)
 
-        socket.on("connect", aoConectar)
-        socket.on("disconnect", aoDesconectar)
-        socket.on("connect_error", aoFalharConexao)
-        socket.on("chat:message", aoReceber)
-        socket.on("chat:online", aoReceberOnline)
-        socket.on("chat:error", aoReceberErro)
+        socket.on("connect", handleConnect)
+        socket.on("disconnect", handleDisconnect)
+        socket.on("connect_error", handleConnectError)
+        socket.on("chat:message", handleMessage)
+        socket.on("chat:online", handleOnline)
+        socket.on("chat:error", handleChatError)
 
         socketRef.current = socket
 
@@ -57,7 +56,10 @@ export function ChatApp() {
         }
     }, [roomId])
 
-    function aoEntrar(event: FormEvent<HTMLFormElement>) {
+    const handleRoomDraftChange = (event: ChangeEvent<HTMLInputElement>) => setRoomDraft(event.target.value)
+    const handleTextChange = (event: ChangeEvent<HTMLInputElement>) => setText(event.target.value)
+
+    const handleJoin = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault()
 
         const id = Number(roomDraft)
@@ -73,7 +75,7 @@ export function ChatApp() {
         setRoomId(id)
     }
 
-    function aoEnviar(event: FormEvent<HTMLFormElement>) {
+    const handleSend = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault()
 
         const trimmed = text.trim()
@@ -88,7 +90,7 @@ export function ChatApp() {
 
     return (
         <div className="card">
-            <form className="card-header d-flex gap-2 align-items-center" onSubmit={aoEntrar}>
+            <form className="card-header d-flex gap-2 align-items-center" onSubmit={handleJoin}>
                 <label className="form-label mb-0" htmlFor="chat-room">Curso (id)</label>
                 <input
                     id="chat-room"
@@ -97,7 +99,7 @@ export function ChatApp() {
                     type="number"
                     min={1}
                     value={roomDraft}
-                    onChange={event => setRoomDraft(event.target.value)}
+                    onChange={handleRoomDraftChange}
                 />
                 <button className="btn btn-primary" type="submit">Entrar na sala</button>
                 <span className={`badge ms-auto ${isConnected ? "text-bg-success" : "text-bg-secondary"}`}>
@@ -116,11 +118,11 @@ export function ChatApp() {
                 ))}
             </div>
 
-            <form className="card-footer d-flex gap-2" onSubmit={aoEnviar}>
+            <form className="card-footer d-flex gap-2" onSubmit={handleSend}>
                 <input
                     className="form-control"
                     value={text}
-                    onChange={event => setText(event.target.value)}
+                    onChange={handleTextChange}
                     placeholder="Digite uma mensagem..."
                     maxLength={500}
                 />

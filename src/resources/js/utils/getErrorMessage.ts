@@ -1,10 +1,22 @@
-import { AxiosError } from "axios";
+import { AxiosError } from "axios"
 
-/** Mensagem de erro da API (campo "error") ou o texto padrão informado. */
-export function getErrorMessage(error: unknown, fallback: string): string {
-  if (!(error instanceof AxiosError)) return fallback;
+type ApiErrorBody = { error?: string; details?: unknown }
 
-  const data: { error?: string } | undefined = error.response?.data;
+const isTextList = (value: unknown): value is string[] =>
+    Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === "string")
 
-  return data?.error ?? fallback;
+/** Mensagem legível: o campo "error" da API (com os "details" da validação) ou o texto padrão */
+export const getErrorMessage = (error: unknown, fallback: string): string => {
+    if (!(error instanceof AxiosError)) {
+        return fallback
+    }
+
+    const body: ApiErrorBody | undefined = error.response?.data
+    const message = body?.error ?? fallback
+
+    if (!isTextList(body?.details)) {
+        return message
+    }
+
+    return `${message}: ${body.details.join("; ")}`
 }
