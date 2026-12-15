@@ -25,3 +25,6 @@ src/storage/logs/*
 
 # ferramentas locais
 .claude/
+
+cookies.txt
+foto.png
