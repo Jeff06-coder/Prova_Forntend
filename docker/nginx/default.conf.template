@@ -16,7 +16,8 @@ server {
 
     # /metrics é do Prometheus: de fora (pelo nginx) devolve 404; o Prometheus coleta direto no nodeweb, pela data-network
     # Regex: pega /metrics, /metrics/... e /api/metrics (o Express aceita a barra no fim, o "= /metrics" deixava escapar)
-    location ~ ^/(api/)?metrics(/|$) {
+    # ~* (sem diferenciar maiúsculas): para o Express, /METRICS é a mesma rota
+    location ~* ^/(api/)?metrics(/|$) {
         return 404;
     }
 

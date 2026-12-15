@@ -8,15 +8,15 @@ Backend em Node/Express com cookie `auth_token` (JWT), Postgres, Redis (cache da
 
 | Nome | RA | GitHub | O que fez |
 |---|---|---|---|
-| Jefferson Camargo Coelho | 6325120 | Jeff06-coder | Desenvolvimento Geral |
-| `<NOME>` | `<RA>` | `<GITHUB>` | `<TAREFAS>` |
-| `<NOME>` | `<RA>` | `<GITHUB>` | `<TAREFAS>` |
+| Jefferson Camargo Coelho | 6325120 | [Jeff06-coder](https://github.com/Jeff06-coder) | Projeto inteiro (trabalho individual): API, websocket, workers, MCP, Docker, observabilidade e frontend |
 
 ## Como rodar do zero
 
 Pré-requisito: Docker Desktop (no Windows, os comandos abaixo foram testados no Git Bash).
 
 ```bash
+git clone https://github.com/Jeff06-coder/Prova_Forntend.git
+cd Prova_Forntend
 cp .env.example .env
 ```
 
@@ -29,6 +29,8 @@ docker compose run --rm nodecommand-container seed
 docker compose run --rm nodecommand-container reindex
 docker compose ps
 ```
+
+Na primeira subida o Postgres leva alguns segundos para iniciar. Se o `migrate` falhar com erro de conexão, espere um pouco e rode o mesmo comando de novo.
 
 - Aplicação: **http://localhost:8080** (abre o login)
 - Usuário de teste: **`aluno@teste.com`** / **`123456`**
@@ -177,9 +179,13 @@ Duas abas logadas com usuários matriculados no mesmo curso, em **Chat**: a mens
 ## Decisões
 
 - **Cookie `auth_token` sem `httpOnly` + `SameSite=Strict`.** O frontend precisa saber se há sessão antes de mostrar a tela ("sem token, sem tela") e apagar o cookie em todo 401; com `httpOnly` o JavaScript não lê nem apaga. A proteção contra CSRF vem do `SameSite=Strict` (o navegador não manda o cookie em requisição vinda de outro site). O token não vai para nenhum outro armazenamento do navegador e o login não devolve o token no corpo.
-- **Prefixo `/api` no Nginx.** O frontend chama `/api/...` e o `proxy_pass` com barra final tira o prefixo (`/api/login` → `/login` no Express). Assim as rotas da API nunca colidem com as páginas (`/users` é a tela, `/api/users` é o JSON). `/metrics` e `/api/metrics` são bloqueados (404) no Nginx.
+- **Prefixo `/api` no Nginx.** O frontend chama `/api/...` e o `proxy_pass` com barra final tira o prefixo (`/api/login` → `/login` no Express). Assim as rotas da API nunca colidem com as páginas (`/users` é a tela, `/api/users` é o JSON). `/metrics` e `/api/metrics` são bloqueados (404) no Nginx, e o proxy do Vite HMR (5172) também bloqueia `/api/metrics`.
 - **`jobs_dispatched_total` só do nodeweb.** O Prometheus coleta apenas o `nodeweb-container` (`nodeweb_host:3000`, pela `data-network`). Jobs despachados pelo websocket (`SaveMessageJob`) e pelo `reindex` não entram nessa métrica; o label é `job_name` porque `job` é reservado pelo Prometheus.
 - **Volume `public-volume`.** O `nodevitecompiler-container` (sem rede) escreve o build nele e o Nginx o monta só leitura; o `public/` não vai para o git. Prova: `docker compose down -v` apaga o volume; `docker compose up -d --build` recria e o compilador gera tudo de novo — `curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/login` volta a dar `200`.
+
+## O que não ficou pronto
+
+Nenhum requisito ficou de fora. Limitação conhecida: `jobs_dispatched_total` conta só os jobs despachados pelo `nodeweb-container` (ver Decisões).
 
 ## Comandos úteis
 

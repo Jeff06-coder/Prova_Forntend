@@ -11,6 +11,18 @@ const publicDir = path.join(projectDir, 'public')
 /** Uma entrada por view: /users no navegador é o users.html daqui */
 const PAGES = ['login', 'users', 'profile', 'picture', 'addresses', 'courses', 'enrollment', 'search', 'chat']
 
+/** /metrics é só do Prometheus: o mesmo bloqueio do Nginx (i: o Express ignora maiúsculas/minúsculas nas rotas) */
+const METRICS_PATTERN = /^\/api\/+metrics(\/|\?|$)/i
+
+/** false = o Vite responde 404; undefined = segue para o proxy */
+const blockMetrics = ({ url }) => {
+    if (METRICS_PATTERN.test(url)) {
+        return false
+    }
+
+    return undefined
+}
+
 /** Soltos em resources/ (nenhuma página os importa): copiados para o public/ a cada build */
 const STATIC_ASSETS = ['404.html', 'img']
 
@@ -39,6 +51,7 @@ export default defineConfig({
         proxy: {
             '/api': {
                 target: 'http://nodeweb_host:3000',
+                bypass: blockMetrics,
                 rewrite: (url) => url.replace(/^\/api/, '')
             },
             '/socket.io': { target: 'http://nodewebsocket_host:3001', ws: true }
