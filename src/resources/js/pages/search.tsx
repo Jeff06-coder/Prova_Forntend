@@ -1,8 +1,9 @@
 import { Page } from "../components/Page"
+import { SearchView } from "../components/SearchView"
 import { mountPage } from "../utils/mountPage"
 
 mountPage(
     <Page active="search" title="Busca de usuários">
-        {() => <p className="text-muted">V8: conteúdo no passo 12.</p>}
+        {(user) => <SearchView user={user} />}
     </Page>
 )

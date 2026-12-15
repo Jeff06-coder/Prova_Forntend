@@ -1,8 +1,9 @@
 import { Page } from "../components/Page"
+import { UsersView } from "../components/UsersView"
 import { mountPage } from "../utils/mountPage"
 
 mountPage(
     <Page active="users" title="Usuários">
-        {() => <p className="text-muted">V2: conteúdo no passo 12.</p>}
+        {(user) => <UsersView user={user} />}
     </Page>
 )

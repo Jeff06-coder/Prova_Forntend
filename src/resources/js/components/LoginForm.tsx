@@ -1,10 +1,10 @@
 import { useState } from "react"
 import type { ChangeEvent, FormEvent } from "react"
 import { authApi } from "../api/authApi"
-import { getErrorMessage } from "../utils/getErrorMessage"
+import { getLoginErrorMessage } from "../utils/getLoginErrorMessage"
 import { goToHome } from "../utils/navigation"
 
-/** Só o login; o cadastro (POST /users) entra na V1, passo 12 */
+/** Login: o servidor confere a senha e grava o JWT no cookie auth_token (Set-Cookie, SameSite=Strict) */
 export const LoginForm = () => {
     const [email, setEmail] = useState("")
     const [password, setPassword] = useState("")
@@ -14,7 +14,6 @@ export const LoginForm = () => {
     const handleEmailChange = (event: ChangeEvent<HTMLInputElement>) => setEmail(event.target.value)
     const handlePasswordChange = (event: ChangeEvent<HTMLInputElement>) => setPassword(event.target.value)
 
-    // O servidor confere a senha e grava o JWT no cookie auth_token (Set-Cookie, SameSite=Strict)
     const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault()
         setError("")
@@ -25,7 +24,7 @@ export const LoginForm = () => {
             goToHome()
             return
         } catch (err) {
-            setError(getErrorMessage(err, "Erro ao fazer login"))
+            setError(getLoginErrorMessage(err))
         }
 
         setIsLoading(false)
@@ -33,8 +32,6 @@ export const LoginForm = () => {
 
     return (
         <form className="d-flex flex-column gap-3" onSubmit={handleSubmit}>
-            <h1 className="h3 text-center mb-3">Faculdade</h1>
-
             <div>
                 <label className="form-label" htmlFor="login-email">E-mail</label>
                 <input

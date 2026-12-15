@@ -42,3 +42,5 @@ export const usePaginated = <T>({ key, fetchPage, limit = 10 }: UsePaginatedOpti
 
     return { result, page, error, isLoading, hasPrevious, hasNext, goToPrevious, goToNext, refetch }
 }
+
+export type UsePaginatedResult<T> = ReturnType<typeof usePaginated<T>>

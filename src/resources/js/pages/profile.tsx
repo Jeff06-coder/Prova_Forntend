@@ -1,8 +1,9 @@
 import { Page } from "../components/Page"
+import { ProfileView } from "../components/ProfileView"
 import { mountPage } from "../utils/mountPage"
 
 mountPage(
     <Page active="profile" title="Meu perfil">
-        {() => <p className="text-muted">V3: conteúdo no passo 12.</p>}
+        {(user) => <ProfileView user={user} />}
     </Page>
 )
